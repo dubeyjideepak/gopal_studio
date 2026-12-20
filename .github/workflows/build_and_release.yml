@@ -165,6 +165,12 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path build\windows\installer
+          $Version = "1.1.0"
+          if ("${{ github.ref_name }}" -match '^v([0-9]+\.[0-9]+\.[0-9]+)') {
+            $Version = $Matches[1]
+          } elseif ((Get-Content pubspec.yaml -Raw) -match 'version:\s*([0-9]+\.[0-9]+\.[0-9]+)') {
+            $Version = $Matches[1]
+          }
           $ReleaseDir = if (Test-Path "build\windows\x64\runner\Release\StudioBillPro.exe") {
             "build\windows\x64\runner\Release"
           } elseif (Test-Path "build\windows\runner\Release\StudioBillPro.exe") {
@@ -172,9 +178,9 @@ jobs:
           } else {
             Get-ChildItem -Path "build\windows" -Filter "StudioBillPro.exe" -Recurse | Select-Object -First 1 | ForEach-Object { $_.DirectoryName }
           }
-          Write-Host "Found Release Dir: $ReleaseDir"
+          Write-Host "Found Release Dir: $ReleaseDir (Version: $Version)"
           $FullReleasePath = (Resolve-Path $ReleaseDir).Path
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DReleaseDir=$FullReleasePath" windows\installer\inno_setup.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=$Version" "/DReleaseDir=$FullReleasePath" windows\installer\inno_setup.iss
 
       - name: Create Portable Zip
         shell: pwsh
@@ -199,14 +205,14 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            build/windows/installer/StudioBillPro_v1.0.0_Setup.exe
-            build/windows/installer/StudioBillPro-Windows-Portable.zip
+            build/windows/installer/*.exe
+            build/windows/installer/*.zip
           name: StudioBill Pro ${{ github.ref_name }}
           body: |
             ### StudioBill Pro - Release ${{ github.ref_name }}
 
             #### 💻 Windows Installation:
-            - **Setup Installer (Recommended):** Download **`StudioBillPro_v1.0.0_Setup.exe`**. Run it to launch the standard Windows Setup Wizard. It installs into `Program Files`, creates a Desktop shortcut, and adds StudioBill Pro to your Windows Start Menu and Control Panel.
+            - **Setup Installer (Recommended):** Download **`StudioBillPro_${{ github.ref_name }}_Setup.exe`**. Run it to launch the standard Windows Setup Wizard. It installs into `Program Files`, creates a Desktop shortcut, and adds StudioBill Pro to your Windows Start Menu and Control Panel.
             - **Portable Version (No installation needed):** Download **`StudioBillPro-Windows-Portable.zip`**, extract anywhere, and double-click `StudioBillPro.exe`.
 
             #### 📱 Android:

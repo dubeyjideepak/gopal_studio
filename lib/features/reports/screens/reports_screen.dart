@@ -2,13 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/providers/db_refresh_helper.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/search_helper.dart';
 import '../../../shared/models/bill_model.dart';
+import '../../../shared/widgets/search_input_bar.dart';
 import '../../../services/local_db_service.dart';
 import '../../billing/widgets/bill_list_tile.dart';
+import '../../customers/screens/customers_screen.dart' show customersProvider;
 
 final allBillsProvider = FutureProvider<List<Bill>>((ref) {
-  return LocalDbService.instance.getAllBills();
+  return watchDbTable(ref, DbTable.bills, LocalDbService.instance.getAllBills);
 });
 
 class ReportsScreen extends ConsumerStatefulWidget {
@@ -20,15 +24,24 @@ class ReportsScreen extends ConsumerStatefulWidget {
 
 class _ReportsScreenState extends ConsumerState<ReportsScreen> with SingleTickerProviderStateMixin {
   late TabController _tabCtrl;
+  int _activeTabIndex = 0;
+  final _searchCtrl = TextEditingController();
+  String _searchQuery = '';
 
   @override
   void initState() {
     super.initState();
     _tabCtrl = TabController(length: 3, vsync: this);
+    _tabCtrl.addListener(() {
+      if (_tabCtrl.index != _activeTabIndex && mounted) {
+        setState(() => _activeTabIndex = _tabCtrl.index);
+      }
+    });
   }
 
   @override
   void dispose() {
+    _searchCtrl.dispose();
     _tabCtrl.dispose();
     super.dispose();
   }
@@ -36,11 +49,25 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> with SingleTicker
   @override
   Widget build(BuildContext context) {
     final billsAsync = ref.watch(allBillsProvider);
+    final customers = ref.watch(customersProvider).valueOrNull ?? const [];
+    final mobileByCustomerId = {
+      for (final c in customers) c.id: c.mobile,
+    };
 
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Reports & Statements'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh_rounded, color: AppColors.gold),
+            tooltip: 'Refresh Reports',
+            onPressed: () {
+              ref.invalidate(customersProvider);
+              ref.invalidate(allBillsProvider);
+            },
+          ),
+        ],
         bottom: TabBar(
           controller: _tabCtrl,
           indicatorColor: AppColors.gold,
@@ -54,14 +81,55 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> with SingleTicker
         ),
       ),
       body: billsAsync.when(
-        data: (bills) => TabBarView(
-          controller: _tabCtrl,
-          children: [
-            _AllBillsTab(bills: bills),
-            _OutstandingTab(bills: bills),
-            _SummaryTab(bills: bills),
-          ],
-        ),
+        data: (bills) {
+          Future<void> onRefresh() => Future.wait([
+                ref.refresh(customersProvider.future),
+                ref.refresh(allBillsProvider.future),
+              ]);
+          final filteredBills = _searchQuery.trim().isEmpty
+              ? bills
+              : bills
+                  .where((b) => matchesBillSearchQuery(
+                        _searchQuery,
+                        b,
+                        mobileByCustomerId: mobileByCustomerId,
+                      ))
+                  .toList();
+
+          return Column(
+            children: [
+              if (_activeTabIndex != 2)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: SearchInputBar(
+                    controller: _searchCtrl,
+                    hintText: 'Search by mobile, client name, or bill #...',
+                    onChanged: (v) => setState(() => _searchQuery = v),
+                  ),
+                ),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabCtrl,
+                  children: [
+                    _AllBillsTab(
+                      bills: filteredBills,
+                      isSearching: _searchQuery.trim().isNotEmpty,
+                      mobileByCustomerId: mobileByCustomerId,
+                      onRefresh: onRefresh,
+                    ),
+                    _OutstandingTab(
+                      bills: filteredBills,
+                      isSearching: _searchQuery.trim().isNotEmpty,
+                      mobileByCustomerId: mobileByCustomerId,
+                      onRefresh: onRefresh,
+                    ),
+                    _SummaryTab(bills: bills, onRefresh: onRefresh),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
       ),
@@ -69,47 +137,141 @@ class _ReportsScreenState extends ConsumerState<ReportsScreen> with SingleTicker
   }
 }
 
+class _BillsListView extends StatelessWidget {
+  final List<Bill> bills;
+  final Map<String, String?> mobileByCustomerId;
+  final Future<void> Function() onRefresh;
+  final EdgeInsetsGeometry padding;
+
+  const _BillsListView({
+    required this.bills,
+    required this.mobileByCustomerId,
+    required this.onRefresh,
+    required this.padding,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      color: AppColors.gold,
+      child: ListView.builder(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: padding,
+        itemCount: bills.length,
+        itemBuilder: (ctx, i) {
+          final bill = bills[i];
+          return Padding(
+            key: ValueKey(bill.id),
+            padding: const EdgeInsets.only(bottom: 10),
+            child: BillListTile(
+              bill: bill,
+              mobileFallback: mobileByCustomerId[bill.customerId],
+              onTap: () => context.push('/bill/${bill.id}'),
+            ).animate().fadeIn(delay: Duration(milliseconds: i * 30)),
+          );
+        },
+      ),
+    );
+  }
+}
+
 class _AllBillsTab extends StatelessWidget {
   final List<Bill> bills;
-  const _AllBillsTab({required this.bills});
+  final bool isSearching;
+  final Map<String, String?> mobileByCustomerId;
+  final Future<void> Function() onRefresh;
+  const _AllBillsTab({
+    required this.bills,
+    required this.isSearching,
+    required this.mobileByCustomerId,
+    required this.onRefresh,
+  });
 
   @override
   Widget build(BuildContext context) {
     if (bills.isEmpty) {
-      return const Center(child: Text('No bills created yet', style: TextStyle(color: AppColors.textMuted)));
+      return RefreshIndicator(
+        onRefresh: onRefresh,
+        color: AppColors.gold,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [
+            const SizedBox(height: 140),
+            Center(
+              child: Text(
+                isSearching
+                    ? 'No matching bills found'
+                    : 'No bills created yet',
+                style: const TextStyle(color: AppColors.textMuted),
+              ),
+            ),
+          ],
+        ),
+      );
     }
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 100),
-      itemCount: bills.length,
-      itemBuilder: (ctx, i) => Padding(
-        padding: const EdgeInsets.only(bottom: 10),
-        child: BillListTile(
-          bill: bills[i],
-          onTap: () => context.push('/bill/${bills[i].id}'),
-        ).animate().fadeIn(delay: Duration(milliseconds: i * 30)),
-      ),
+    return _BillsListView(
+      bills: bills,
+      mobileByCustomerId: mobileByCustomerId,
+      onRefresh: onRefresh,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
     );
   }
 }
 
 class _OutstandingTab extends StatelessWidget {
   final List<Bill> bills;
-  const _OutstandingTab({required this.bills});
+  final bool isSearching;
+  final Map<String, String?> mobileByCustomerId;
+  final Future<void> Function() onRefresh;
+  const _OutstandingTab({
+    required this.bills,
+    required this.isSearching,
+    required this.mobileByCustomerId,
+    required this.onRefresh,
+  });
 
   @override
   Widget build(BuildContext context) {
     final pending = bills
-        .where((b) => b.status == BillStatus.pending || b.status == BillStatus.partial)
+        .where((b) =>
+            (b.status == BillStatus.pending || b.status == BillStatus.partial) &&
+            !b.isFullyPaid)
         .toList();
 
     if (pending.isEmpty) {
-      return const Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+      return RefreshIndicator(
+        onRefresh: onRefresh,
+        color: AppColors.gold,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
           children: [
-            Icon(Icons.check_circle_rounded, color: AppColors.success, size: 64),
-            SizedBox(height: 12),
-            Text('All cleared! No outstanding dues.', style: TextStyle(color: AppColors.success, fontSize: 16)),
+            const SizedBox(height: 140),
+            Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isSearching
+                        ? Icons.search_off_rounded
+                        : Icons.check_circle_rounded,
+                    color: isSearching ? AppColors.textMuted : AppColors.success,
+                    size: 64,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    isSearching
+                        ? 'No matching pending dues found.'
+                        : 'All cleared! No outstanding dues.',
+                    style: TextStyle(
+                      color:
+                          isSearching ? AppColors.textMuted : AppColors.success,
+                      fontSize: 16,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ],
         ),
       );
@@ -120,7 +282,7 @@ class _OutstandingTab extends StatelessWidget {
     return Column(
       children: [
         Container(
-          margin: const EdgeInsets.all(16),
+          margin: const EdgeInsets.fromLTRB(16, 12, 16, 12),
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             color: AppColors.warning.withOpacity(0.1),
@@ -142,16 +304,11 @@ class _OutstandingTab extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: ListView.builder(
+          child: _BillsListView(
+            bills: pending,
+            mobileByCustomerId: mobileByCustomerId,
+            onRefresh: onRefresh,
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
-            itemCount: pending.length,
-            itemBuilder: (ctx, i) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: BillListTile(
-                bill: pending[i],
-                onTap: () => context.push('/bill/${pending[i].id}'),
-              ).animate().fadeIn(delay: Duration(milliseconds: i * 30)),
-            ),
           ),
         ),
       ],
@@ -161,24 +318,27 @@ class _OutstandingTab extends StatelessWidget {
 
 class _SummaryTab extends StatelessWidget {
   final List<Bill> bills;
-  const _SummaryTab({required this.bills});
+  final Future<void> Function() onRefresh;
+  const _SummaryTab({required this.bills, required this.onRefresh});
 
   @override
   Widget build(BuildContext context) {
-    final total = bills.fold<double>(0, (s, b) => s + b.totalAmount);
-    final collected = bills.fold<double>(0, (s, b) => s + b.paidAmount);
-    final outstanding = bills.fold<double>(0, (s, b) => s + b.remainingBalance);
-    final paidBills = bills.where((b) => b.status == BillStatus.paid).length;
-    final partialBills = bills.where((b) => b.status == BillStatus.partial).length;
-    final pendingBills = bills.where((b) => b.status == BillStatus.pending).length;
+    final activeBills = bills.where((b) => b.status != BillStatus.cancelled).toList();
+    final total = activeBills.fold<double>(0, (s, b) => s + b.totalAmount);
+    final collected = activeBills.fold<double>(0, (s, b) => s + b.paidAmount);
+    final outstanding = activeBills.fold<double>(0, (s, b) => s + b.remainingBalance);
+    final paidBills = activeBills.where((b) => b.status == BillStatus.paid || b.isFullyPaid).length;
+    final partialBills = activeBills.where((b) => b.status == BillStatus.partial && !b.isFullyPaid).length;
+    final pendingBills = activeBills.where((b) => b.status == BillStatus.pending && !b.isFullyPaid).length;
 
-    final today = DateTime.now();
-    final todayBills = bills.where((b) =>
-        b.createdAt.year == today.year && b.createdAt.month == today.month && b.createdAt.day == today.day);
-    final todayRevenue = todayBills.fold<double>(0, (s, b) => s + b.paidAmount);
+    final todayRevenue = Bill.collectionOnDate(activeBills, DateTime.now());
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+    return RefreshIndicator(
+      onRefresh: onRefresh,
+      color: AppColors.gold,
+      child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(16),
       child: Column(
         children: [
           _StatCard(label: "Today's Collection", value: '₹${todayRevenue.toStringAsFixed(0)}', icon: Icons.today_rounded, color: AppColors.success).animate().fadeIn(),
@@ -200,6 +360,7 @@ class _SummaryTab extends StatelessWidget {
           ),
           const SizedBox(height: 80),
         ],
+      ),
       ),
     );
   }

@@ -128,5 +128,22 @@ class BusinessProfile extends Equatable {
   );
 
   @override
-  List<Object?> get props => [id, businessName, phone1, youtubeChannel, instagramHandle];
+  List<Object?> get props => [
+        id,
+        businessName,
+        ownerName,
+        tagline,
+        address,
+        phone1,
+        phone2,
+        email,
+        upiId,
+        upiQrImagePath,
+        logoPath,
+        gstin,
+        youtubeChannel,
+        instagramHandle,
+        createdAt,
+        updatedAt,
+      ];
 }

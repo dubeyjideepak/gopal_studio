@@ -23,8 +23,9 @@ class Customer extends Equatable {
     this.lastBillDate,
   });
 
-  double get netBalance => totalDue - totalAdvance;
-  bool get hasOutstanding => netBalance > 0;
+  // totalDue already sums bill.remainingBalance (total - paid), so advance is already deducted
+  double get netBalance => totalDue <= 0.005 ? 0 : totalDue;
+  bool get hasOutstanding => netBalance > 0.005;
 
   Customer copyWith({
     String? id,
@@ -77,5 +78,15 @@ class Customer extends Equatable {
   );
 
   @override
-  List<Object?> get props => [id, name, mobile];
+  List<Object?> get props => [
+        id,
+        name,
+        mobile,
+        address,
+        email,
+        totalDue,
+        totalAdvance,
+        createdAt,
+        lastBillDate,
+      ];
 }

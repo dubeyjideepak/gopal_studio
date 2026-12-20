@@ -8,6 +8,12 @@ import '../../../core/theme/app_theme.dart';
 import '../../../shared/models/bill_model.dart';
 import '../../../services/local_db_service.dart';
 import '../../../services/whatsapp_service.dart';
+import '../../billing/screens/bill_detail_screen.dart' show billDetailProvider;
+import '../../customers/screens/customer_detail_screen.dart'
+    show customerBillsProvider, customerDetailProvider;
+import '../../customers/screens/customers_screen.dart' show customersProvider;
+import '../../dashboard/screens/dashboard_screen.dart' show dashboardBillsProvider;
+import '../../reports/screens/reports_screen.dart' show allBillsProvider;
 
 class SettlementScreen extends ConsumerStatefulWidget {
   final String billId;
@@ -46,7 +52,7 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
       );
       return;
     }
-    if (amount > _bill!.remainingBalance) {
+    if (amount > _bill!.remainingBalance + 0.005) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Amount exceeds outstanding balance')),
       );
@@ -63,9 +69,11 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
         note: _noteCtrl.text.trim().isEmpty ? null : _noteCtrl.text.trim(),
       );
 
-      final newPaid = _bill!.paidAmount + amount;
-      final newBalance = _bill!.totalAmount - newPaid;
-      final newStatus = newBalance <= 0 ? BillStatus.paid : BillStatus.partial;
+      final rawPaid = _bill!.paidAmount + amount;
+      final isSettled = _bill!.totalAmount - rawPaid <= 0.005;
+      final newPaid = isSettled ? _bill!.totalAmount : rawPaid;
+      final newBalance = isSettled ? 0.0 : (_bill!.totalAmount - newPaid);
+      final newStatus = isSettled ? BillStatus.paid : BillStatus.partial;
 
       final updatedBill = _bill!.copyWith(
         paidAmount: newPaid,
@@ -77,6 +85,14 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
       await LocalDbService.instance.saveBill(updatedBill);
       await LocalDbService.instance
           .recalculateCustomerBalance(_bill!.customerId);
+
+      // Refresh every bill, report, dashboard, and client provider immediately.
+      ref.invalidate(billDetailProvider(updatedBill.id));
+      ref.invalidate(allBillsProvider);
+      ref.invalidate(dashboardBillsProvider);
+      ref.invalidate(customersProvider);
+      ref.invalidate(customerDetailProvider(updatedBill.customerId));
+      ref.invalidate(customerBillsProvider(updatedBill.customerId));
 
       if (mounted) {
         final sendWA = await _showWhatsAppDialog(updatedBill, amount);
@@ -92,8 +108,6 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
         }
         if (mounted) {
           context.pop();
-          context.pop();
-          context.push('/bill/${updatedBill.id}');
         }
       }
     } catch (e) {
@@ -106,6 +120,10 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
       if (mounted) setState(() => _isSaving = false);
     }
   }
+
+  String _formatAmount(double value) => value == value.roundToDouble()
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(2);
 
   Future<bool?> _showWhatsAppDialog(Bill bill, double amount) async {
     if (bill.customerMobile == null || bill.customerMobile!.isEmpty) {
@@ -227,14 +245,14 @@ class _SettlementScreenState extends ConsumerState<SettlementScreen> {
                         label: 'Full Balance',
                         amount: _bill!.remainingBalance,
                         onTap: () => setState(() => _amountCtrl.text =
-                            _bill!.remainingBalance.toStringAsFixed(0)),
+                            _formatAmount(_bill!.remainingBalance)),
                       ),
                       const SizedBox(width: 8),
                       _QuickAmountBtn(
                         label: 'Half',
                         amount: _bill!.remainingBalance / 2,
                         onTap: () => setState(() => _amountCtrl.text =
-                            (_bill!.remainingBalance / 2).toStringAsFixed(0)),
+                            _formatAmount(_bill!.remainingBalance / 2)),
                       ),
                     ],
                   ),

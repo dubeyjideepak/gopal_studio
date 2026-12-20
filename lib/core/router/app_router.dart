@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/business_setup_screen.dart';
 import '../../features/auth/screens/app_activation_lock_screen.dart';
+import '../../features/auth/screens/force_update_screen.dart';
 import '../../features/dashboard/screens/dashboard_screen.dart';
 import '../../features/billing/screens/new_bill_screen.dart';
 import '../../features/billing/screens/bill_detail_screen.dart';
@@ -28,20 +29,27 @@ class _RouterRefreshNotifier extends ChangeNotifier {
 
 final appRouterProvider = Provider<GoRouter>((ref) {
   final refreshNotifier = _RouterRefreshNotifier(ref);
+  ref.onDispose(refreshNotifier.dispose);
 
   return GoRouter(
     initialLocation: '/dashboard',
     refreshListenable: refreshNotifier,
     redirect: (context, state) {
-      final activationState = ref.read(activationStateProvider);
-      final isLocked = activationState.valueOrNull?.isActive == false;
+      final info = ref.read(activationStateProvider).valueOrNull;
+      final isLocked = info?.isActive == false;
+      final needsForceUpdate = !isLocked && (info?.requiresForceUpdate == true);
       final isLockPath = state.matchedLocation == '/activation-locked';
+      final isUpdatePath = state.matchedLocation == '/update-required';
 
-      if (isLocked && !isLockPath) {
-        return '/activation-locked';
+      if (isLocked) {
+        return isLockPath ? null : '/activation-locked';
       }
 
-      if (!isLocked && isLockPath) {
+      if (needsForceUpdate) {
+        return isUpdatePath ? null : '/update-required';
+      }
+
+      if (isLockPath || isUpdatePath) {
         return '/dashboard';
       }
 
@@ -54,6 +62,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/activation-locked',
         name: 'activation-locked',
         builder: (context, state) => const AppActivationLockScreen(),
+      ),
+
+      // Mandatory Update Screen
+      GoRoute(
+        path: '/update-required',
+        name: 'update-required',
+        builder: (context, state) => const ForceUpdateScreen(),
       ),
 
       // Auth

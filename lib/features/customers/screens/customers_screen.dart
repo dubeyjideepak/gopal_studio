@@ -2,12 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/providers/db_refresh_helper.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/search_helper.dart';
 import '../../../shared/models/customer_model.dart';
+import '../../../shared/widgets/search_input_bar.dart';
 import '../../../services/local_db_service.dart';
 
 final customersProvider = FutureProvider<List<Customer>>((ref) {
-  return LocalDbService.instance.getAllCustomers();
+  return watchDbTable(
+      ref, DbTable.customers, LocalDbService.instance.getAllCustomers);
 });
 
 class CustomersScreen extends ConsumerStatefulWidget {
@@ -18,7 +22,14 @@ class CustomersScreen extends ConsumerStatefulWidget {
 }
 
 class _CustomersScreenState extends ConsumerState<CustomersScreen> {
+  final _searchCtrl = TextEditingController();
   String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,39 +53,21 @@ class _CustomersScreenState extends ConsumerState<CustomersScreen> {
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: TextField(
-              onChanged: (v) => setState(() => _searchQuery = v.toLowerCase()),
-              style: const TextStyle(color: AppColors.textPrimary),
-              decoration: InputDecoration(
-                hintText: 'Search by client name or mobile...',
-                hintStyle: const TextStyle(color: AppColors.textMuted),
-                prefixIcon: const Icon(Icons.search_rounded, color: AppColors.gold),
-                filled: true,
-                fillColor: AppColors.surfaceLight,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.border),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: AppColors.gold, width: 1.5),
-                ),
-                contentPadding: const EdgeInsets.symmetric(vertical: 12),
-              ),
+            child: SearchInputBar(
+              controller: _searchCtrl,
+              hintText: 'Search by client name or mobile...',
+              onChanged: (v) => setState(() => _searchQuery = v),
             ),
           ),
           Expanded(
             child: customersAsync.when(
               data: (customers) {
                 final filtered = customers
-                    .where((c) =>
-                        _searchQuery.isEmpty ||
-                        c.name.toLowerCase().contains(_searchQuery) ||
-                        (c.mobile?.contains(_searchQuery) ?? false))
+                    .where((c) => matchesContactOrBillQuery(
+                          _searchQuery,
+                          name: c.name,
+                          mobile: c.mobile,
+                        ))
                     .toList();
 
                 if (filtered.isEmpty) {

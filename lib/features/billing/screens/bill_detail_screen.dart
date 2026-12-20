@@ -3,13 +3,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
+import '../../../core/providers/db_refresh_helper.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/models/bill_model.dart';
 import '../../../services/local_db_service.dart';
 import '../../../services/whatsapp_service.dart';
 
 final billDetailProvider = FutureProvider.family<Bill?, String>((ref, id) {
-  return LocalDbService.instance.getBillById(id);
+  return watchDbTable(
+      ref, DbTable.bills, () => LocalDbService.instance.getBillById(id));
 });
 
 class BillDetailScreen extends ConsumerWidget {

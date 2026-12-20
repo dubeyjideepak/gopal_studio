@@ -5,8 +5,14 @@ import '../../../shared/models/bill_model.dart';
 
 class BillListTile extends StatelessWidget {
   final Bill bill;
+  final String? mobileFallback;
   final VoidCallback? onTap;
-  const BillListTile({super.key, required this.bill, this.onTap});
+  const BillListTile({
+    super.key,
+    required this.bill,
+    this.mobileFallback,
+    this.onTap,
+  });
 
   Color _statusColor(BillStatus s) {
     switch (s) {
@@ -30,6 +36,9 @@ class BillListTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final statusColor = _statusColor(bill.status);
     final dateStr = DateFormat('dd MMM yy').format(bill.createdAt);
+    final displayMobile = (bill.customerMobile != null && bill.customerMobile!.trim().isNotEmpty)
+        ? bill.customerMobile!.trim()
+        : (mobileFallback != null && mobileFallback!.trim().isNotEmpty ? mobileFallback!.trim() : null);
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -59,7 +68,12 @@ class BillListTile extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(bill.items.map((i) => i.particulars).join(', '), style: const TextStyle(color: AppColors.textMuted, fontSize: 12), maxLines: 1, overflow: TextOverflow.ellipsis),
                   const SizedBox(height: 4),
-                  Text(dateStr, style: const TextStyle(color: AppColors.textMuted, fontSize: 11)),
+                  Text(
+                    displayMobile != null ? '$dateStr • $displayMobile' : dateStr,
+                    style: const TextStyle(color: AppColors.textMuted, fontSize: 11),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ],
               ),
             ),

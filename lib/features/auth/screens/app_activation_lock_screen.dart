@@ -264,19 +264,22 @@ class _AppActivationLockScreenState extends ConsumerState<AppActivationLockScree
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Client Identifier',
-                        style: TextStyle(color: AppColors.textMuted, fontSize: 13),
-                      ),
-                      Text(
-                        'Share this ID with Admin',
-                        style: TextStyle(color: AppColors.textMuted, fontSize: 11),
-                      ),
-                    ],
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Client Identifier',
+                          style: TextStyle(color: AppColors.textMuted, fontSize: 13),
+                        ),
+                        Text(
+                          'Share this ID with Admin',
+                          style: TextStyle(color: AppColors.textMuted, fontSize: 11),
+                        ),
+                      ],
+                    ),
                   ),
+                  const SizedBox(width: 8),
                   InkWell(
                     onTap: () => _copyToClipboard(info.clientId),
                     borderRadius: BorderRadius.circular(8),

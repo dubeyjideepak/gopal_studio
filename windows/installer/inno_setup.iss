@@ -3,8 +3,10 @@
 ; Command line: iscc windows/installer/inno_setup.iss
 
 #define MyAppName "StudioBill Pro"
-#define MyAppVersion "1.0.0"
-#define MyAppPublisher "Gopal Studio"
+#ifndef MyAppVersion
+  #define MyAppVersion "1.1.0"
+#endif
+#define MyAppPublisher "NeerTech Technologies"
 #define MyAppExeName "StudioBillPro.exe"
 
 #ifndef ReleaseDir
@@ -31,6 +33,8 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesInstallIn64BitMode=x64compatible
 PrivilegesRequired=admin
+CloseApplications=yes
+RestartApplications=yes
 AlwaysShowDirOnReadyPage=yes
 AlwaysShowGroupOnReadyPage=yes
 

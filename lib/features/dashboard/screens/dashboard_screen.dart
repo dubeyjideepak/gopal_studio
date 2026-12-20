@@ -4,32 +4,66 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
+import '../../../core/providers/db_refresh_helper.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/search_helper.dart';
+import '../../../core/utils/update_launcher.dart';
 import '../../../shared/models/bill_model.dart';
+import '../../../shared/widgets/search_input_bar.dart';
+import '../../../services/app_activation_service.dart';
 import '../../../services/local_db_service.dart';
 import '../../../shared/models/business_profile_model.dart';
 import '../../billing/widgets/bill_list_tile.dart';
+import '../../customers/screens/customers_screen.dart' show customersProvider;
 
 final dashboardBillsProvider = FutureProvider<List<Bill>>((ref) {
-  return LocalDbService.instance.getAllBills();
+  return watchDbTable(ref, DbTable.bills, LocalDbService.instance.getAllBills);
 });
 
 final businessProfileProvider = FutureProvider<BusinessProfile>((ref) {
-  return LocalDbService.instance.getBusinessProfile();
+  return watchDbTable(
+      ref, DbTable.profile, LocalDbService.instance.getBusinessProfile);
 });
 
-class DashboardScreen extends ConsumerWidget {
+class DashboardScreen extends ConsumerStatefulWidget {
   const DashboardScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  final _searchCtrl = TextEditingController();
+  String _searchQuery = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final billsAsync = ref.watch(dashboardBillsProvider);
     final profileAsync = ref.watch(businessProfileProvider);
+    final activationInfo = ref.watch(activationStateProvider).valueOrNull;
+    final customers = ref.watch(customersProvider).valueOrNull ?? const [];
+    final mobileByCustomerId = {
+      for (final c in customers) c.id: c.mobile,
+    };
 
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: CustomScrollView(
-        slivers: [
+      body: RefreshIndicator(
+        onRefresh: () => Future.wait([
+          ref.refresh(businessProfileProvider.future),
+          ref.refresh(customersProvider.future),
+          ref.refresh(dashboardBillsProvider.future),
+        ]),
+        color: AppColors.gold,
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
           SliverAppBar(
             expandedHeight: 160,
             pinned: true,
@@ -52,6 +86,45 @@ class DashboardScreen extends ConsumerWidget {
               error: (_, __) => const SizedBox(),
             ),
           ),
+          if (activationInfo != null && activationInfo.hasOptionalUpdate)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: AppColors.gold.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppColors.gold.withOpacity(0.45)),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.system_update_rounded, color: AppColors.gold, size: 20),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          'Update v${activationInfo.targetUpdateVersion} is available',
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => launchAppUpdateDownload(context, activationInfo),
+                        style: TextButton.styleFrom(
+                          foregroundColor: AppColors.gold,
+                          minimumSize: Size.zero,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        ),
+                        child: const Text('Update', style: TextStyle(fontWeight: FontWeight.bold)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
@@ -77,14 +150,34 @@ class DashboardScreen extends ConsumerWidget {
               ),
             ),
           ),
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              child: SearchInputBar(
+                controller: _searchCtrl,
+                hintText: 'Search dues by mobile, name, or bill #...',
+                onChanged: (v) => setState(() => _searchQuery = v),
+              ),
+            ),
+          ),
           billsAsync.when(
             data: (bills) {
-              final pending = bills
+              final allPending = bills
                   .where((b) =>
-                      b.status == BillStatus.pending ||
-                      b.status == BillStatus.partial)
-                  .take(10)
+                      (b.status == BillStatus.pending ||
+                          b.status == BillStatus.partial) &&
+                      !b.isFullyPaid)
                   .toList();
+              final isSearching = _searchQuery.trim().isNotEmpty;
+              final pending = isSearching
+                  ? allPending
+                      .where((b) => matchesBillSearchQuery(
+                            _searchQuery,
+                            b,
+                            mobileByCustomerId: mobileByCustomerId,
+                          ))
+                      .toList()
+                  : allPending.take(10).toList();
               if (pending.isEmpty) {
                 return SliverToBoxAdapter(
                   child: Center(
@@ -92,14 +185,29 @@ class DashboardScreen extends ConsumerWidget {
                       padding: const EdgeInsets.all(32),
                       child: Column(
                         children: [
-                          const Icon(Icons.check_circle_outline,
-                              color: AppColors.success, size: 48),
+                          Icon(
+                            isSearching
+                                ? Icons.search_off_rounded
+                                : Icons.check_circle_outline,
+                            color: isSearching
+                                ? AppColors.textMuted
+                                : AppColors.success,
+                            size: 48,
+                          ),
                           const SizedBox(height: 12),
-                          Text('No outstanding bills!',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyMedium
-                                  ?.copyWith(color: AppColors.success)),
+                          Text(
+                            isSearching
+                                ? 'No matching outstanding bills found'
+                                : 'No outstanding bills!',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodyMedium
+                                ?.copyWith(
+                                  color: isSearching
+                                      ? AppColors.textMuted
+                                      : AppColors.success,
+                                ),
+                          ),
                         ],
                       ),
                     ),
@@ -109,9 +217,11 @@ class DashboardScreen extends ConsumerWidget {
               return SliverList(
                 delegate: SliverChildBuilderDelegate(
                   (ctx, i) => Padding(
+                    key: ValueKey(pending[i].id),
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                     child: BillListTile(
                       bill: pending[i],
+                      mobileFallback: mobileByCustomerId[pending[i].customerId],
                       onTap: () => context.push('/bill/${pending[i].id}'),
                     ).animate().fadeIn(delay: Duration(milliseconds: i * 60)),
                   ),
@@ -125,6 +235,7 @@ class DashboardScreen extends ConsumerWidget {
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 100)),
         ],
+      ),
       ),
     );
   }
@@ -262,14 +373,14 @@ class _SummarySection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final today = DateTime.now();
-    final todayBills = bills.where((b) =>
-        b.createdAt.year == today.year &&
-        b.createdAt.month == today.month &&
-        b.createdAt.day == today.day);
-    final todayCollection = todayBills.fold<double>(0, (sum, b) => sum + b.paidAmount);
-    final totalDue = bills.fold<double>(0, (sum, b) => sum + b.remainingBalance);
-    final pendingCount = bills.where((b) => b.status == BillStatus.pending || b.status == BillStatus.partial).length;
+    final activeBills = bills.where((b) => b.status != BillStatus.cancelled).toList();
+    final todayCollection = Bill.collectionOnDate(activeBills, DateTime.now());
+    final totalDue = activeBills.fold<double>(0, (sum, b) => sum + b.remainingBalance);
+    final pendingCount = activeBills
+        .where((b) =>
+            (b.status == BillStatus.pending || b.status == BillStatus.partial) &&
+            !b.isFullyPaid)
+        .length;
 
     return Padding(
       padding: const EdgeInsets.all(16),

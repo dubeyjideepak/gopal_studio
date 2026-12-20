@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:uuid/uuid.dart';
 import 'package:intl/intl.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/search_helper.dart';
 import '../../../shared/models/bill_model.dart';
 import '../../../shared/models/customer_model.dart';
 import '../../../services/local_db_service.dart';
@@ -43,6 +44,7 @@ class _NewBillScreenState extends ConsumerState<NewBillScreen> {
   // Customers list
   List<Customer> _customers = [];
   bool _showCustomerSuggestions = false;
+  bool _showMobileSuggestions = false;
 
   bool _isSaving = false;
 
@@ -299,91 +301,115 @@ class _NewBillScreenState extends ConsumerState<NewBillScreen> {
     );
   }
 
+  Widget _buildSuggestionList(List<Customer> matches) {
+    if (matches.isEmpty) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(top: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.border),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.5),
+            blurRadius: 10,
+          ),
+        ],
+      ),
+      child: Material(
+        color: AppColors.elevated,
+        borderRadius: BorderRadius.circular(12),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          children: matches.map((c) {
+            return ListTile(
+              dense: true,
+              leading: const Icon(Icons.person, color: AppColors.gold, size: 18),
+              title: Text(c.name,
+                  style: const TextStyle(color: AppColors.textPrimary)),
+              subtitle: c.mobile != null
+                  ? Text(c.mobile!,
+                      style: const TextStyle(
+                          color: AppColors.textMuted, fontSize: 12))
+                  : null,
+              trailing: c.hasOutstanding
+                  ? Text(
+                      'Due: ₹${c.netBalance.toStringAsFixed(0)}',
+                      style: const TextStyle(
+                          color: AppColors.warning, fontSize: 11))
+                  : null,
+              onTap: () {
+                setState(() {
+                  _selectedCustomer = c;
+                  _customerNameCtrl.text = c.name;
+                  _customerMobileCtrl.text = c.mobile ?? '';
+                  _showCustomerSuggestions = false;
+                  _showMobileSuggestions = false;
+                });
+              },
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
   Widget _buildCustomerSection() {
-    final filteredCustomers = _customers
-        .where((c) => c.name
-            .toLowerCase()
-            .contains(_customerNameCtrl.text.toLowerCase()))
-        .take(5)
-        .toList();
+    final filteredByName = _showCustomerSuggestions
+        ? _customers
+            .where((c) => matchesContactOrBillQuery(
+                  _customerNameCtrl.text,
+                  name: c.name,
+                  mobile: c.mobile,
+                ))
+            .take(5)
+            .toList()
+        : const <Customer>[];
+
+    final filteredByMobile = _showMobileSuggestions
+        ? _customers
+            .where((c) =>
+                _customerMobileCtrl.text.trim().isNotEmpty &&
+                matchesContactOrBillQuery(
+                  _customerMobileCtrl.text,
+                  mobile: c.mobile,
+                ))
+            .take(5)
+            .toList()
+        : const <Customer>[];
 
     return Column(
       children: [
-        Stack(
-          children: [
-            GoldTextField(
-              controller: _customerNameCtrl,
-              hintText: 'Customer / Party Name *',
-              prefixIcon: Icons.person_outline_rounded,
-              validator: (v) =>
-                  v == null || v.trim().isEmpty ? 'Customer name required' : null,
-              onChanged: (v) {
-                setState(() {
-                  _showCustomerSuggestions = v.isNotEmpty;
-                  _selectedCustomer = null;
-                });
-              },
-            ),
-            if (_showCustomerSuggestions && filteredCustomers.isNotEmpty)
-              Positioned(
-                top: 60,
-                left: 0,
-                right: 0,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.elevated,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppColors.border),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.5),
-                        blurRadius: 10,
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: filteredCustomers.map((c) {
-                      return ListTile(
-                        dense: true,
-                        leading: const Icon(Icons.person,
-                            color: AppColors.gold, size: 18),
-                        title: Text(c.name,
-                            style: const TextStyle(
-                                color: AppColors.textPrimary)),
-                        subtitle: c.mobile != null
-                            ? Text(c.mobile!,
-                                style: const TextStyle(
-                                    color: AppColors.textMuted, fontSize: 12))
-                            : null,
-                        trailing: c.hasOutstanding
-                            ? Text(
-                                'Due: ₹${c.netBalance.toStringAsFixed(0)}',
-                                style: const TextStyle(
-                                    color: AppColors.warning, fontSize: 11))
-                            : null,
-                        onTap: () {
-                          setState(() {
-                            _selectedCustomer = c;
-                            _customerNameCtrl.text = c.name;
-                            _customerMobileCtrl.text = c.mobile ?? '';
-                            _showCustomerSuggestions = false;
-                          });
-                        },
-                      );
-                    }).toList(),
-                  ),
-                ),
-              ),
-          ],
+        GoldTextField(
+          controller: _customerNameCtrl,
+          hintText: 'Customer Name or Search Mobile *',
+          prefixIcon: Icons.person_outline_rounded,
+          validator: (v) =>
+              v == null || v.trim().isEmpty ? 'Customer name required' : null,
+          onChanged: (v) {
+            setState(() {
+              _showCustomerSuggestions = v.trim().isNotEmpty;
+              _showMobileSuggestions = false;
+              _selectedCustomer = null;
+            });
+          },
         ),
+        _buildSuggestionList(filteredByName),
         const SizedBox(height: 12),
         GoldTextField(
           controller: _customerMobileCtrl,
-          hintText: 'WhatsApp / Mobile Number',
+          hintText: 'Search or Enter WhatsApp / Mobile Number',
           prefixIcon: Icons.phone_outlined,
           keyboardType: TextInputType.phone,
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          onChanged: (v) {
+            setState(() {
+              _showMobileSuggestions = v.trim().isNotEmpty;
+              _showCustomerSuggestions = false;
+              _selectedCustomer = null;
+            });
+          },
         ),
+        _buildSuggestionList(filteredByMobile),
       ],
     );
   }

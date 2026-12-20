@@ -5,7 +5,9 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import '../../../core/constants/app_constants.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/update_launcher.dart';
 import '../../../shared/models/business_profile_model.dart';
 import '../../../services/local_db_service.dart';
 import '../../../services/app_activation_service.dart';
@@ -34,8 +36,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   final _emailCtrl = TextEditingController();
   final _youtubeCtrl = TextEditingController();
   final _instagramCtrl = TextEditingController();
-
-  final String _appVersion = '1.0.0+1';
 
   @override
   void initState() {
@@ -293,16 +293,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const SizedBox(height: 24),
           const _SectionTitle('System & Updates'),
           const SizedBox(height: 12),
-          _SettingsTile(
-            icon: Icons.sync_rounded,
-            title: 'Firestore Sync Status',
-            trailing: const Text('Multi-App Firestore Connected', style: TextStyle(color: AppColors.success, fontSize: 12)),
-          ),
-          _SettingsTile(
-            icon: Icons.system_update_rounded,
-            title: 'App Version',
-            trailing: Text(_appVersion, style: const TextStyle(color: AppColors.textMuted)),
-          ),
+          const _SystemUpdatesSection(),
 
           const SizedBox(height: 32),
           SizedBox(
@@ -758,6 +749,126 @@ class _CloudBackupCard extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _SystemUpdatesSection extends ConsumerStatefulWidget {
+  const _SystemUpdatesSection();
+
+  @override
+  ConsumerState<_SystemUpdatesSection> createState() =>
+      _SystemUpdatesSectionState();
+}
+
+class _SystemUpdatesSectionState extends ConsumerState<_SystemUpdatesSection> {
+  bool _isChecking = false;
+
+  Future<void> _checkUpdates() async {
+    setState(() => _isChecking = true);
+    try {
+      final info = await ref
+          .read(activationStateProvider.notifier)
+          .checkActivation(forceOnlineCheck: true);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              info.hasOptionalUpdate
+                  ? 'New update available: v${info.targetUpdateVersion}'
+                  : 'You are on the latest version (v${info.currentVersion}).',
+            ),
+            backgroundColor:
+                info.hasOptionalUpdate ? AppColors.gold : AppColors.success,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Could not check updates: $e'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isChecking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activationAsync = ref.watch(activationStateProvider);
+    final info = activationAsync.valueOrNull;
+    final currentVersion = info?.currentVersion ?? AppConstants.appVersion;
+    final isOnline = info?.isOnline ?? false;
+    final hasOptionalUpdate = info?.hasOptionalUpdate ?? false;
+
+    return Column(
+      children: [
+        _SettingsTile(
+          icon: Icons.sync_rounded,
+          title: 'Firestore Remote Control',
+          trailing: Text(
+            isOnline ? 'Live Sync Active' : 'Offline Mode',
+            style: TextStyle(
+              color: isOnline ? AppColors.success : AppColors.warning,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+        _SettingsTile(
+          icon: Icons.system_update_rounded,
+          title: 'App Version',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'v$currentVersion',
+                style: const TextStyle(color: AppColors.textMuted),
+              ),
+              if (hasOptionalUpdate && info != null) ...[
+                const SizedBox(width: 8),
+                TextButton(
+                  onPressed: () => launchAppUpdateDownload(context, info),
+                  style: TextButton.styleFrom(
+                    backgroundColor: AppColors.gold.withOpacity(0.15),
+                    foregroundColor: AppColors.gold,
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    minimumSize: Size.zero,
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Text('Update v${info.targetUpdateVersion}'),
+                ),
+              ],
+            ],
+          ),
+        ),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _isChecking ? null : _checkUpdates,
+            icon: _isChecking
+                ? const SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, color: AppColors.gold),
+                  )
+                : const Icon(Icons.system_update_alt_rounded, size: 16),
+            label: Text(
+                _isChecking ? 'Checking for Updates...' : 'Check for Updates'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: AppColors.gold,
+              side: BorderSide(color: AppColors.gold.withOpacity(0.45)),
+              padding: const EdgeInsets.symmetric(vertical: 11),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

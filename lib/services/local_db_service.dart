@@ -7,6 +7,8 @@ import '../shared/models/business_profile_model.dart';
 import '../core/constants/app_constants.dart';
 import 'cloud_backup_service.dart';
 
+enum DbTable { bills, customers, profile }
+
 class LocalDbService {
   static LocalDbService? _instance;
   static LocalDbService get instance => _instance ??= LocalDbService._();
@@ -15,6 +17,23 @@ class LocalDbService {
   late SharedPreferences _prefs;
   bool _initialized = false;
   final _uuid = const Uuid();
+  final Map<DbTable, Set<void Function()>> _listeners = {
+    for (final table in DbTable.values) table: {},
+  };
+
+  void addListener(DbTable table, void Function() listener) {
+    _listeners[table]!.add(listener);
+  }
+
+  void removeListener(DbTable table, void Function() listener) {
+    _listeners[table]!.remove(listener);
+  }
+
+  void _notify(DbTable table) {
+    for (final listener in _listeners[table]!.toList()) {
+      listener();
+    }
+  }
 
   Future<void> init() async {
     if (_initialized) return;
@@ -37,6 +56,7 @@ class LocalDbService {
       AppConstants.keyBusinessProfile,
       jsonEncode(profile.toJson()),
     );
+    _notify(DbTable.profile);
     if (syncToCloud) {
       CloudBackupService.instance.backupBusinessProfile(profile).ignore();
     }
@@ -90,6 +110,7 @@ class LocalDbService {
       'all_bills',
       jsonEncode(bills.map((b) => b.toJson()).toList()),
     );
+    _notify(DbTable.bills);
     if (syncToCloud) {
       CloudBackupService.instance.backupBill(bill).ignore();
     }
@@ -102,6 +123,7 @@ class LocalDbService {
       'all_bills',
       jsonEncode(bills.map((b) => b.toJson()).toList()),
     );
+    _notify(DbTable.bills);
     if (syncToCloud) {
       CloudBackupService.instance.deleteBill(id).ignore();
     }
@@ -154,6 +176,7 @@ class LocalDbService {
       'all_customers',
       jsonEncode(customers.map((c) => c.toJson()).toList()),
     );
+    _notify(DbTable.customers);
     if (syncToCloud) {
       CloudBackupService.instance.backupCustomer(customer).ignore();
     }
@@ -166,6 +189,7 @@ class LocalDbService {
       'all_customers',
       jsonEncode(customers.map((c) => c.toJson()).toList()),
     );
+    _notify(DbTable.customers);
     if (syncToCloud) {
       CloudBackupService.instance.deleteCustomer(id).ignore();
     }

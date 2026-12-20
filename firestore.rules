@@ -1,11 +1,14 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Multi-app activation records and all client data subcollections (bills, customers, profile, backups)
-    match /apps/{appId}/clients/{clientId} {
+    // Global app config (kill-switch & force update) and all client subcollections
+    match /apps/{appId} {
       allow read, write: if true;
-      match /{allSubcollections=**} {
+      match /clients/{clientId} {
         allow read, write: if true;
+        match /{allSubcollections=**} {
+          allow read, write: if true;
+        }
       }
     }
     match /app_activations/{activationId} {

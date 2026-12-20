@@ -1,7 +1,7 @@
 class AppConstants {
   // App Info
   static const String appName = 'StudioBill Pro';
-  static const String appVersion = '1.0.0';
+  static const String appVersion = '1.1.0';
   static const String tagline = 'Capturing Memory, Creating Story';
 
   // Storage Keys
@@ -21,7 +21,7 @@ class AppConstants {
 
   // GitHub Releases
   static const String githubReleasesUrl =
-      'https://api.github.com/repos/gopalstudio/gopal-billing/releases/latest';
+      'https://api.github.com/repos/dubeyjideepak/gopal_studio/releases/latest';
 
   // Default values
   static const int defaultBillStartNumber = 1;

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:go_router/go_router.dart';
+import '../../../core/providers/db_refresh_helper.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../shared/models/customer_model.dart';
 import '../../../shared/models/bill_model.dart';
@@ -10,11 +11,13 @@ import '../../../services/whatsapp_service.dart';
 import '../../billing/widgets/bill_list_tile.dart';
 
 final customerDetailProvider = FutureProvider.family<Customer?, String>((ref, id) {
-  return LocalDbService.instance.getCustomerById(id);
+  return watchDbTable(
+      ref, DbTable.customers, () => LocalDbService.instance.getCustomerById(id));
 });
 
 final customerBillsProvider = FutureProvider.family<List<Bill>, String>((ref, id) {
-  return LocalDbService.instance.getBillsByCustomer(id);
+  return watchDbTable(
+      ref, DbTable.bills, () => LocalDbService.instance.getBillsByCustomer(id));
 });
 
 class CustomerDetailScreen extends ConsumerWidget {
@@ -134,6 +137,7 @@ class CustomerDetailScreen extends ConsumerWidget {
                   return SliverList(
                     delegate: SliverChildBuilderDelegate(
                       (ctx, i) => Padding(
+                        key: ValueKey(bills[i].id),
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                         child: BillListTile(
                           bill: bills[i],

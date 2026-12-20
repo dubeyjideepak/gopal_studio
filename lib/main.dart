@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'app.dart';
 import 'firebase_options.dart';
-import 'services/app_activation_service.dart';
 import 'services/cloud_backup_service.dart';
 
 void main() async {
@@ -34,9 +33,6 @@ void main() async {
   } catch (e) {
     debugPrint('Firebase initialization notice: $e');
   }
-
-  // Initial check and sync of activation in background
-  AppActivationService.instance.checkAndSyncActivation().ignore();
 
   // Start real-time background auto-sync & network reconnection listener
   CloudBackupService.instance.startAutoSyncListener().ignore();

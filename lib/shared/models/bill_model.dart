@@ -96,7 +96,7 @@ class PaymentEntry extends Equatable {
   );
 
   @override
-  List<Object?> get props => [id, amount, type, date];
+  List<Object?> get props => [id, amount, type, date, note, upiRef];
 }
 
 class Bill extends Equatable {
@@ -136,9 +136,31 @@ class Bill extends Equatable {
     this.isSyncedToCloud = false,
   });
 
-  double get remainingBalance => totalAmount - paidAmount;
-  bool get isFullyPaid => remainingBalance <= 0;
+  double get remainingBalance {
+    final diff = totalAmount - paidAmount;
+    return diff <= 0.005 ? 0 : diff;
+  }
+
+  bool get isFullyPaid => remainingBalance <= 0.005;
   bool get hasAdvance => advanceAmount > 0;
+
+  /// Returns total collections recorded across [bills] on the calendar [date].
+  static double collectionOnDate(Iterable<Bill> bills, DateTime date) {
+    bool isSameDay(DateTime d) =>
+        d.year == date.year && d.month == date.month && d.day == date.day;
+
+    return bills
+        .where((b) => b.status != BillStatus.cancelled)
+        .fold<double>(0, (sum, b) {
+      if (b.paymentHistory.isNotEmpty) {
+        return sum +
+            b.paymentHistory
+                .where((p) => isSameDay(p.date))
+                .fold<double>(0, (ps, p) => ps + p.amount);
+      }
+      return isSameDay(b.createdAt) ? sum + b.paidAmount : sum;
+    });
+  }
 
   Bill copyWith({
     String? id,
@@ -223,5 +245,22 @@ class Bill extends Equatable {
   );
 
   @override
-  List<Object?> get props => [id, billNumber, status];
+  List<Object?> get props => [
+        id,
+        billNumber,
+        customerId,
+        customerName,
+        customerMobile,
+        createdAt,
+        deliveryDate,
+        items,
+        totalAmount,
+        advanceAmount,
+        balanceAmount,
+        paidAmount,
+        status,
+        paymentHistory,
+        notes,
+        isSyncedToCloud,
+      ];
 }
