@@ -262,7 +262,6 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
     final domainCtrl = TextEditingController(text: _config.domainName);
     final publicUrlCtrl = TextEditingController(text: _config.publicBaseUrl);
     final rootDirCtrl = TextEditingController(text: _config.vaultRootDir);
-    final ffmpegCtrl = TextEditingController(text: _config.ffmpegPath);
     final maxStreamsCtrl =
         TextEditingController(text: _config.maxConcurrentStreams.toString());
 
@@ -334,24 +333,11 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: ffmpegCtrl,
-                          decoration: const InputDecoration(labelText: 'FFmpeg Path'),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: maxStreamsCtrl,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                              labelText: 'Max Concurrent Streams'),
-                        ),
-                      ),
-                    ],
+                  TextField(
+                    controller: maxStreamsCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                        labelText: 'Max Concurrent Streams'),
                   ),
                   const SizedBox(height: 16),
                   SwitchListTile(
@@ -432,7 +418,6 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                   'domainName': domainCtrl.text.trim(),
                   'publicBaseUrl': publicUrlCtrl.text.trim(),
                   'vaultRootDir': rootDirCtrl.text.trim(),
-                  'ffmpegPath': ffmpegCtrl.text.trim(),
                   'maxConcurrentStreams':
                       int.tryParse(maxStreamsCtrl.text.trim()) ?? 12,
                   'r2': {
@@ -635,13 +620,9 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
               spacing: 8,
               runSpacing: 6,
               children: [
-                _BadgeChip(
-                  label: _health.ffmpegAvailable
-                      ? 'FFmpeg Ready'
-                      : 'FFmpeg Missing (Install for Slim Video)',
-                  color: _health.ffmpegAvailable
-                      ? AppColors.success
-                      : AppColors.warning,
+                const _BadgeChip(
+                  label: 'Dual Video Mode (Original + Slim4K)',
+                  color: AppColors.success,
                 ),
                 _BadgeChip(
                   label: _health.r2Configured

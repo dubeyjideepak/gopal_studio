@@ -238,7 +238,7 @@ class WeddingVaultService {
     String category = 'Wedding Film',
     required String originalPath,
     String? slimPath,
-    bool autoGenerateSlim = true,
+    bool autoGenerateSlim = false,
   }) async {
     final res = await _dio.post<Map<String, dynamic>>(
       '/admin/weddings/$weddingId/videos',

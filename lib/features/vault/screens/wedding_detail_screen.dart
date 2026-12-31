@@ -118,85 +118,70 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
     final catCtrl = TextEditingController(text: 'Wedding Film');
     final origCtrl = TextEditingController();
     final slimCtrl = TextEditingController();
-    var autoSlim = true;
 
     final submitted = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlg) => AlertDialog(
-          backgroundColor: AppColors.surface,
-          title: const Text(
-            'Attach Dual-Quality Video',
-            style: TextStyle(color: AppColors.gold),
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: titleCtrl,
-                  decoration: const InputDecoration(labelText: 'Video Title *'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: catCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Category (Highlights / Full Film / Teaser)',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: origCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '1. Original Mixed Video File Path *',
-                    hintText: r'e.g. D:\Weddings\Rohit_Priya\Master_4K.mp4',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: slimCtrl,
-                  decoration: const InputDecoration(
-                    labelText: '2. Pre-Made Slim HD Video Path (Optional)',
-                    hintText: 'Leave empty to auto-create slim HD MP4',
-                  ),
-                ),
-                const SizedBox(height: 8),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  value: autoSlim,
-                  activeColor: AppColors.gold,
-                  title: const Text('Auto-create Slim HD MP4 via FFmpeg'),
-                  subtitle: const Text(
-                    'Creates fast-start streamable HD version alongside untouched Original.',
-                    style: TextStyle(fontSize: 12, color: AppColors.textMuted),
-                  ),
-                  onChanged: (v) => setDlg(() => autoSlim = v),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (origCtrl.text.trim().isEmpty) return;
-                await WeddingVaultService.instance.attachVideo(
-                  weddingId: widget.weddingId,
-                  title: titleCtrl.text.trim(),
-                  category: catCtrl.text.trim(),
-                  originalPath: origCtrl.text.trim(),
-                  slimPath: slimCtrl.text.trim(),
-                  autoGenerateSlim: autoSlim,
-                );
-                if (ctx.mounted) Navigator.pop(ctx, true);
-              },
-              child: const Text('Attach Video'),
-            ),
-          ],
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.surface,
+        title: const Text(
+          'Attach Dual-Quality Video',
+          style: TextStyle(color: AppColors.gold),
         ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: titleCtrl,
+                decoration: const InputDecoration(labelText: 'Video Title *'),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: catCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Category (Highlights / Full Film / Teaser)',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: origCtrl,
+                decoration: const InputDecoration(
+                  labelText: '1. Original Mixed Video File Path *',
+                  hintText: r'e.g. D:\Weddings\Rohit_Priya\Master_4K.mp4',
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: slimCtrl,
+                decoration: const InputDecoration(
+                  labelText: '2. Slimmed Video Path (from Slim4K App — Optional)',
+                  hintText: 'Attach Slim4K export for compact fast streaming',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (origCtrl.text.trim().isEmpty) return;
+              await WeddingVaultService.instance.attachVideo(
+                weddingId: widget.weddingId,
+                title: titleCtrl.text.trim(),
+                category: catCtrl.text.trim(),
+                originalPath: origCtrl.text.trim(),
+                slimPath: slimCtrl.text.trim(),
+                autoGenerateSlim: false,
+              );
+              if (ctx.mounted) Navigator.pop(ctx, true);
+            },
+            child: const Text('Attach Video'),
+          ),
+        ],
       ),
     );
 
@@ -429,54 +414,50 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
           const SizedBox(height: 10),
           if (w.videos.isEmpty)
             const Text(
-              'No videos attached yet. Add Original Mixed Video to auto-generate a Slim HD MP4 for fast streaming & compact mobile download.',
+              'No videos attached yet. Attach your Original Mixed Video and optionally attach your compact video exported from Slim4K.',
               style: TextStyle(color: AppColors.textMuted),
             )
           else
-            ...w.videos.map((v) => Container(
-                  margin: const EdgeInsets.only(bottom: 8),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(v.title,
-                              style: const TextStyle(
-                                  color: AppColors.textPrimary,
-                                  fontWeight: FontWeight.bold)),
-                          Text(v.transcodeStatus.toUpperCase(),
-                              style: TextStyle(
-                                color: v.transcodeStatus == 'ready' ||
-                                        v.transcodeStatus == 'notNeeded'
-                                    ? AppColors.success
-                                    : v.transcodeStatus == 'failed'
-                                        ? AppColors.error
-                                        : AppColors.gold,
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold,
-                              )),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Original Mixed: ${formatVaultBytes(v.originalSizeBytes)} • Slim HD: ${formatVaultBytes(v.slimSizeBytes)}',
-                        style: const TextStyle(
-                            color: AppColors.textMuted, fontSize: 12),
-                      ),
-                      if (v.transcodeError != null &&
-                          v.transcodeError!.isNotEmpty)
-                        Text(v.transcodeError!,
-                            style: const TextStyle(
-                                color: AppColors.error, fontSize: 11)),
-                    ],
-                  ),
-                )),
+            ...w.videos.map((v) {
+                  final hasSlim = v.slimSizeBytes > 0;
+                  return Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(v.title,
+                                style: const TextStyle(
+                                    color: AppColors.textPrimary,
+                                    fontWeight: FontWeight.bold)),
+                            Text(
+                                hasSlim ? 'DUAL (SLIM4K + ORIG)' : 'ORIGINAL ONLY',
+                                style: TextStyle(
+                                  color: hasSlim ? AppColors.success : AppColors.info,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.bold,
+                                )),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          hasSlim
+                              ? 'Original Mixed: ${formatVaultBytes(v.originalSizeBytes)} • Slim4K HD: ${formatVaultBytes(v.slimSizeBytes)}'
+                              : 'Original Mixed: ${formatVaultBytes(v.originalSizeBytes)} (attach Slim4K file anytime for compact streaming)',
+                          style: const TextStyle(
+                              color: AppColors.textMuted, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  );
+                }),
         ],
       ),
     );

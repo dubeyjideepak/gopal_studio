@@ -493,11 +493,11 @@ String buildCustomerWebPortalHtml(VaultConfig config, {String? initialSlug}) {
           <div class="row" style="justify-content:space-between;">
             <div>
               <strong style="font-size:16px;color:var(--gold);">\${v.title}</strong>
-              <div class="muted">\${v.category} • Slim HD: \${formatBytes(v.slimSizeBytes)} • Studio Original: \${formatBytes(v.originalSizeBytes)}</div>
+              <div class="muted">\${v.category} • \${v.hasSlimFile ? 'Slim HD: ' + formatBytes(v.slimSizeBytes) + ' • ' : ''}Studio Original: \${formatBytes(v.originalSizeBytes)}</div>
             </div>
             <div class="row">
               <button class="btn-gold" onclick="playVideo('\${v.id}', '\${v.streamUrl}')">Play Online</button>
-              <a href="\${v.slimDownloadUrl}" download style="text-decoration:none;"><button class="btn-ok">Download Slim HD</button></a>
+              \${v.hasSlimFile ? `<a href="\${v.slimDownloadUrl}" download style="text-decoration:none;"><button class="btn-ok">Download Slim HD (\${formatBytes(v.slimSizeBytes)})</button></a>` : ''}
               \${w.originalDownloadLocked
                 ? `<button class="btn-warn" onclick="alert(\${JSON.stringify(w.originalLockMessage).replace(/"/g, '&quot;')})">Original Locked</button>`
                 : `<a href="\${v.originalDownloadUrl}" download style="text-decoration:none;"><button class="btn-outline">Download Original (\${formatBytes(v.originalSizeBytes)})</button></a>`

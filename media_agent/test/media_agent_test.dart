@@ -315,6 +315,31 @@ void main() {
       );
       expect(slimStillWorks.statusCode, equals(200));
 
+      // Attach a second video without Slim4K copy -> verifies no auto-FFmpeg job runs
+      // and customer playback/download points cleanly to Original without failing.
+      final origOnlyRes = await client.post(
+        Uri.parse('$adminBase/admin/weddings/$w1Id/videos'),
+        body: jsonEncode({
+          'title': 'Reception Reel',
+          'originalPath': origVideo.path,
+        }),
+      );
+      expect(origOnlyRes.statusCode, equals(201));
+      final origOnlyJson = jsonDecode(origOnlyRes.body) as Map<String, dynamic>;
+      expect(origOnlyJson['transcodeStatus'], equals('notNeeded'));
+      expect(origOnlyJson['slimPath'], isNull);
+
+      final login2 = await client.post(
+        Uri.parse('$publicBase/api/public/login'),
+        body: jsonEncode({'code': w1['slug'], 'pin': '4321'}),
+      );
+      final vids2 = ((jsonDecode(login2.body) as Map)['videos'] as List)
+          .cast<Map<String, dynamic>>();
+      final origOnlyPublic = vids2.firstWhere((x) => x['title'] == 'Reception Reel');
+      expect(origOnlyPublic['hasSlimFile'], isFalse);
+      expect(origOnlyPublic['slimDownloadUrl'], isNull);
+      expect(origOnlyPublic['streamUrl'], contains('variant=original'));
+
       // Verify branded HTML portal & PWA manifest load cleanly
       final portalRes = await client.get(Uri.parse('$publicBase/w/${w1['slug']}'));
       expect(portalRes.statusCode, equals(200));

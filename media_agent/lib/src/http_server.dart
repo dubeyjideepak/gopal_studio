@@ -71,7 +71,6 @@ class VaultHttpServer {
     final segments = req.uri.pathSegments;
     try {
       if (req.method == 'GET' && _match(segments, ['admin', 'health'])) {
-        final ffmpegOk = await processor.isFfmpegAvailable();
         return await _json(req.response, 200, {
           'ok': true,
           'startedAt': _startedAt.toIso8601String(),
@@ -80,7 +79,6 @@ class VaultHttpServer {
           'publicPort': publicPort,
           'activeVideoStreams': _activeVideoStreams,
           'maxConcurrentStreams': store.config.maxConcurrentStreams,
-          'ffmpegAvailable': ffmpegOk,
           'r2Configured': store.config.r2.isConfigured,
           'weddingCount': store.weddings.length,
           'jobsRunning': processor.jobs.where((j) => j.status == 'running').length,
@@ -280,7 +278,7 @@ class VaultHttpServer {
             category: (body['category'] as String?) ?? 'Wedding Film',
             originalPath: originalPath,
             prebuiltSlimPath: body['slimPath'] as String?,
-            autoGenerateSlim: body['autoGenerateSlim'] != false,
+            autoGenerateSlim: false,
           );
           return await _json(req.response, 201, video.toJson());
         }
@@ -628,12 +626,14 @@ class VaultHttpServer {
         'id': v.id,
         'title': v.title,
         'category': v.category,
+        'hasSlimFile': hasSlim,
         'transcodeStatus': v.transcodeStatus.name,
         'originalSizeBytes': v.originalSizeBytes,
-        'slimSizeBytes': hasSlim ? v.slimSizeBytes : v.originalSizeBytes,
-        'streamUrl': '/api/public/media/video/$token/${v.id}?variant=slim&download=0',
-        'slimDownloadUrl':
-            '/api/public/media/video/$token/${v.id}?variant=slim&download=1',
+        'slimSizeBytes': hasSlim ? v.slimSizeBytes : 0,
+        'streamUrl': '/api/public/media/video/$token/${v.id}?variant=${hasSlim ? 'slim' : 'original'}&download=0',
+        'slimDownloadUrl': hasSlim
+            ? '/api/public/media/video/$token/${v.id}?variant=slim&download=1'
+            : null,
         'originalDownloadUrl':
             '/api/public/media/video/$token/${v.id}?variant=original&download=1',
       };

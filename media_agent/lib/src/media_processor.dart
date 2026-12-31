@@ -5,7 +5,6 @@ import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 import 'models.dart';
 import 'r2_uploader.dart';
-import 'security.dart';
 import 'vault_store.dart';
 
 class MediaProcessor {
@@ -22,31 +21,6 @@ class MediaProcessor {
       : r2Uploader = r2Uploader ?? R2Uploader();
 
   List<MediaJob> get jobs => _jobs.values.toList();
-
-  Future<bool> isFfmpegAvailable() async {
-    try {
-      final result = await Process.run(
-        store.config.ffmpegPath,
-        const ['-version'],
-      );
-      return result.exitCode == 0;
-    } catch (_) {
-      return false;
-    }
-  }
-
-  Future<bool> _hasNvencEncoder() async {
-    try {
-      final result = await Process.run(
-        store.config.ffmpegPath,
-        const ['-hide_banner', '-encoders'],
-      );
-      return result.exitCode == 0 &&
-          result.stdout.toString().contains('h264_nvenc');
-    } catch (_) {
-      return false;
-    }
-  }
 
   void _enqueue(Future<void> Function() task) {
     _taskQueue.add(task);
@@ -400,15 +374,16 @@ class MediaProcessor {
     return _jobs[jobId]!;
   }
 
-  /// Attaches an Original Mixed Video file and optionally starts background
-  /// FFmpeg slim encoding or attaches a pre-made slim MP4 file.
+  /// Attaches an Original Mixed Video file and an optional slimmed MP4 file
+  /// produced externally (e.g., via Slim4K). Automatic FFmpeg transcoding is
+  /// disabled so video slimming stays in your separate monetized Slim4K workflow.
   Future<WeddingVideo> attachVideo({
     required String weddingId,
     required String title,
     String category = 'Wedding Film',
     required String originalPath,
     String? prebuiltSlimPath,
-    bool autoGenerateSlim = true,
+    bool autoGenerateSlim = false,
   }) async {
     final project = store.getWedding(weddingId);
     if (project == null) throw StateError('Wedding not found: $weddingId');
@@ -421,20 +396,17 @@ class MediaProcessor {
     final vidId = _uuid.v4();
 
     int slimSize = 0;
-    VideoTranscodeStatus status = VideoTranscodeStatus.pending;
+    VideoTranscodeStatus status = VideoTranscodeStatus.notNeeded;
     String? slimPath;
 
     if (prebuiltSlimPath != null && prebuiltSlimPath.trim().isNotEmpty) {
       final sf = File(prebuiltSlimPath.trim());
-      if (await sf.exists()) {
-        slimPath = sf.path;
-        slimSize = await sf.length();
-        status = VideoTranscodeStatus.notNeeded;
+      if (!await sf.exists()) {
+        throw StateError('Slimmed video file does not exist: ${sf.path}');
       }
-    } else if (!autoGenerateSlim) {
-      slimPath = origFile.path;
-      slimSize = origSize;
-      status = VideoTranscodeStatus.notNeeded;
+      slimPath = sf.path;
+      slimSize = await sf.length();
+      status = VideoTranscodeStatus.ready;
     }
 
     final video = WeddingVideo(
@@ -452,172 +424,6 @@ class MediaProcessor {
     final updatedVideos = [...project.videos, video];
     await store.upsertWedding(project.copyWith(videos: updatedVideos));
 
-    if (status == VideoTranscodeStatus.pending && autoGenerateSlim) {
-      _enqueue(() => _transcodeSlimMp4(weddingId: weddingId, videoId: vidId));
-    }
-
     return video;
   }
-
-  Future<void> _transcodeSlimMp4({
-    required String weddingId,
-    required String videoId,
-  }) async {
-    final jobId = 'vid_$videoId';
-    _jobs[jobId] = MediaJob(
-      id: jobId,
-      weddingId: weddingId,
-      type: 'video_slim',
-      status: 'running',
-      message: 'Starting slim HD encode...',
-    );
-
-    await _updateVideo(weddingId, videoId,
-        (v) => v.copyWith(transcodeStatus: VideoTranscodeStatus.encoding));
-
-    try {
-      final project = store.getWedding(weddingId);
-      final video = project?.videos.where((v) => v.id == videoId).firstOrNull;
-      if (project == null || video == null) return;
-
-      final hasFfmpeg = await isFfmpegAvailable();
-      if (!hasFfmpeg) {
-        await _updateVideo(
-          weddingId,
-          videoId,
-          (v) => v.copyWith(
-            transcodeStatus: VideoTranscodeStatus.failed,
-            transcodeError:
-                'FFmpeg not found (${store.config.ffmpegPath}). Install FFmpeg or attach a slim MP4 manually.',
-          ),
-        );
-        _jobs[jobId] = MediaJob(
-          id: jobId,
-          weddingId: weddingId,
-          type: 'video_slim',
-          status: 'failed',
-          message: 'FFmpeg executable not found.',
-        );
-        return;
-      }
-
-      final slimDir = store.weddingSlimVideosDir(weddingId);
-      await Directory(slimDir).create(recursive: true);
-      final safeName = VaultSecurity.sanitizeSlug(video.title);
-      final outPath = p.join(slimDir, '${safeName}_${videoId.substring(0, 6)}_slim.mp4');
-
-      final useNvenc = await _hasNvencEncoder();
-      final args = <String>[
-        '-y',
-        '-i',
-        video.originalPath,
-        '-vf',
-        "scale='min(1920,iw)':-2",
-        '-pix_fmt',
-        'yuv420p',
-        if (useNvenc) ...[
-          '-c:v',
-          'h264_nvenc',
-          '-preset',
-          'p4',
-          '-cq',
-          '23',
-        ] else ...[
-          '-c:v',
-          'libx264',
-          '-profile:v',
-          'high',
-          '-level',
-          '4.2',
-          '-preset',
-          'medium',
-          '-crf',
-          '22',
-        ],
-        '-c:a',
-        'aac',
-        '-b:a',
-        '192k',
-        '-ac',
-        '2',
-        '-movflags',
-        '+faststart',
-        outPath,
-      ];
-
-      final proc = await Process.run(store.config.ffmpegPath, args);
-      if (proc.exitCode == 0 && await File(outPath).exists()) {
-        final slimBytes = await File(outPath).length();
-        await _updateVideo(
-          weddingId,
-          videoId,
-          (v) => v.copyWith(
-            slimPath: outPath,
-            slimSizeBytes: slimBytes,
-            transcodeStatus: VideoTranscodeStatus.ready,
-            progress: 1.0,
-          ),
-        );
-        _jobs[jobId] = MediaJob(
-          id: jobId,
-          weddingId: weddingId,
-          type: 'video_slim',
-          status: 'done',
-          progress: 1.0,
-          message: 'Slim HD MP4 ready!',
-        );
-      } else {
-        final err = proc.stderr.toString();
-        await _updateVideo(
-          weddingId,
-          videoId,
-          (v) => v.copyWith(
-            transcodeStatus: VideoTranscodeStatus.failed,
-            transcodeError:
-                err.length > 300 ? err.substring(err.length - 300) : err,
-          ),
-        );
-        _jobs[jobId] = MediaJob(
-          id: jobId,
-          weddingId: weddingId,
-          type: 'video_slim',
-          status: 'failed',
-          message: 'FFmpeg failed with exit ${proc.exitCode}',
-        );
-      }
-    } catch (e) {
-      await _updateVideo(
-        weddingId,
-        videoId,
-        (v) => v.copyWith(
-          transcodeStatus: VideoTranscodeStatus.failed,
-          transcodeError: '$e',
-        ),
-      );
-      _jobs[jobId] = MediaJob(
-        id: jobId,
-        weddingId: weddingId,
-        type: 'video_slim',
-        status: 'failed',
-        message: '$e',
-      );
-    }
-  }
-
-  Future<void> _updateVideo(
-    String weddingId,
-    String videoId,
-    WeddingVideo Function(WeddingVideo current) updater,
-  ) async {
-    final project = store.getWedding(weddingId);
-    if (project == null) return;
-    final list = project.videos
-        .map((v) => v.id == videoId ? updater(v) : v)
-        .toList();
-    await store.upsertWedding(project.copyWith(videos: list));
-  }
-}
-
-extension _FirstOrNullExt<T> on Iterable<T> {
-  T? get firstOrNull => isEmpty ? null : first;
 }
