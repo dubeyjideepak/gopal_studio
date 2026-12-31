@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/native_file_picker.dart';
 import '../../../services/wedding_vault_service.dart';
 import '../../../shared/models/wedding_vault_models.dart';
 
@@ -16,6 +17,7 @@ class WeddingDetailScreen extends StatefulWidget {
 
 class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
   VaultWeddingModel? _wedding;
+  VaultHealth _health = const VaultHealth();
   List<VaultJobModel> _jobs = const [];
   bool _loading = true;
   String? _error;
@@ -40,19 +42,21 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
     try {
       final svc = WeddingVaultService.instance;
       final w = await svc.getWedding(widget.weddingId);
+      final health = await svc.getHealth();
       final jobs = await svc.listJobs();
       if (!mounted) return;
       setState(() {
         _wedding = w;
+        _health = health;
         _jobs = jobs.where((j) => j.weddingId == widget.weddingId).toList();
         _loading = false;
         _error = null;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted || silent) return;
       setState(() {
         _loading = false;
-        _error = '$e';
+        _error = 'Could not load wedding details.';
       });
     }
   }
@@ -66,25 +70,43 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         title: const Text(
-          'Import Wedding Photos',
+          'Add Wedding Photos',
           style: TextStyle(color: AppColors.gold),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            TextField(
-              controller: dirCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Photos Folder Path *',
-                hintText: r'e.g. D:\Weddings\Rohit_Priya\Photos',
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: dirCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Photos Folder *',
+                      hintText: r'e.g. D:\Weddings\Rohit_Priya\Photos',
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.folder_open_rounded, size: 16),
+                  label: const Text('Browse'),
+                  onPressed: () async {
+                    final picked = await NativeFilePicker.pickFolder(
+                      title: 'Choose Folder with Wedding Photos',
+                    );
+                    if (picked != null) dirCtrl.text = picked;
+                  },
+                ),
+              ],
             ),
             const SizedBox(height: 10),
             TextField(
               controller: folderCtrl,
               decoration: const InputDecoration(
-                labelText: 'Default Folder / Event Label (Optional)',
-                hintText: 'Subfolders like Haldi, Sangeet auto-detected',
+                labelText: 'Album / Function Name (Optional)',
+                hintText: 'e.g. Haldi, Sangeet (subfolders added automatically)',
               ),
             ),
           ],
@@ -104,7 +126,7 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
               );
               if (ctx.mounted) Navigator.pop(ctx, true);
             },
-            child: const Text('Generate Previews'),
+            child: const Text('Add Photos'),
           ),
         ],
       ),
@@ -114,7 +136,7 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
   }
 
   Future<void> _showAttachVideoDialog() async {
-    final titleCtrl = TextEditingController(text: 'Full Wedding Film');
+    final titleCtrl = TextEditingController(text: 'Full Wedding Video');
     final catCtrl = TextEditingController(text: 'Wedding Film');
     final origCtrl = TextEditingController();
     final slimCtrl = TextEditingController();
@@ -124,41 +146,80 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.surface,
         title: const Text(
-          'Attach Dual-Quality Video',
+          'Add Wedding Video',
           style: TextStyle(color: AppColors.gold),
         ),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: titleCtrl,
-                decoration: const InputDecoration(labelText: 'Video Title *'),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: catCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'Category (Highlights / Full Film / Teaser)',
+        content: SizedBox(
+          width: 480,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: titleCtrl,
+                  decoration: const InputDecoration(labelText: 'Video Name *'),
                 ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: origCtrl,
-                decoration: const InputDecoration(
-                  labelText: '1. Original Mixed Video File Path *',
-                  hintText: r'e.g. D:\Weddings\Rohit_Priya\Master_4K.mp4',
+                const SizedBox(height: 8),
+                TextField(
+                  controller: catCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Function / Type (Highlights, Full Film, Teaser)',
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                controller: slimCtrl,
-                decoration: const InputDecoration(
-                  labelText: '2. Slimmed Video Path (from Slim4K App — Optional)',
-                  hintText: 'Attach Slim4K export for compact fast streaming',
+                const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: origCtrl,
+                        decoration: const InputDecoration(
+                          labelText: '1. Main Original Video File *',
+                          hintText: r'e.g. D:\Weddings\Master_4K.mp4',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.video_file_rounded, size: 16),
+                      label: const Text('Browse'),
+                      onPressed: () async {
+                        final picked = await NativeFilePicker.pickVideoFile(
+                          title: 'Choose Original Wedding Video',
+                        );
+                        if (picked != null) origCtrl.text = picked;
+                      },
+                    ),
+                  ],
                 ),
-              ),
-            ],
+                const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: slimCtrl,
+                        decoration: const InputDecoration(
+                          labelText: '2. Smaller Video from Slim4K (Optional)',
+                          hintText: 'Faster to watch online & smaller download',
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.video_file_rounded, size: 16),
+                      label: const Text('Browse'),
+                      onPressed: () async {
+                        final picked = await NativeFilePicker.pickVideoFile(
+                          title: 'Choose Smaller Slim4K Video',
+                        );
+                        if (picked != null) slimCtrl.text = picked;
+                      },
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -179,7 +240,7 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
               );
               if (ctx.mounted) Navigator.pop(ctx, true);
             },
-            child: const Text('Attach Video'),
+            child: const Text('Save Video'),
           ),
         ],
       ),
@@ -191,13 +252,21 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
   Future<void> _exportSelected() async {
     final res = await WeddingVaultService.instance
         .exportSelectedOriginals(widget.weddingId);
+    final exportDir = (res['exportDir'] as String?) ?? '';
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          'Exported ${res['copied']} original selected photos to ${res['exportDir']}',
+          'Done! ${res['copied']} chosen photos saved to a clean folder.',
         ),
         backgroundColor: AppColors.success,
+        action: exportDir.isNotEmpty
+            ? SnackBarAction(
+                label: 'Open Folder',
+                textColor: Colors.white,
+                onPressed: () => NativeFilePicker.openFolder(exportDir),
+              )
+            : null,
       ),
     );
   }
@@ -207,6 +276,12 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
       'originalDownloadLocked': lock,
     });
     await _load();
+  }
+
+  String _friendlyJobTitle(VaultJobModel j) {
+    if (j.type == 'photos') return 'Preparing photos for phone view';
+    if (j.type == 'r2_sync') return 'Saving previews for night viewing';
+    return 'Working';
   }
 
   @override
@@ -220,6 +295,7 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
           if (w != null)
             IconButton(
               icon: const Icon(Icons.share_rounded, color: AppColors.whatsapp),
+              tooltip: 'Send on WhatsApp',
               onPressed: () =>
                   WeddingVaultService.instance.shareWeddingInviteViaWhatsApp(w),
             ),
@@ -240,7 +316,8 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
                   children: [
                     _buildInviteAndLockCard(w),
                     const SizedBox(height: 14),
-                    if (_jobs.any((j) => j.status == 'running' || j.status == 'queued'))
+                    if (_jobs.any(
+                        (j) => j.status == 'running' || j.status == 'queued'))
                       _buildActiveJobsCard(),
                     _buildVideosCard(w),
                     const SizedBox(height: 14),
@@ -285,7 +362,7 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Code: ${w.slug}  •  PIN: ${w.accessPinPlain}',
+                      'Wedding Code: ${w.slug}  •  PIN: ${w.accessPinPlain}',
                       style: const TextStyle(color: AppColors.textPrimary),
                     ),
                     const SizedBox(height: 6),
@@ -305,11 +382,14 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
               Expanded(
                 child: OutlinedButton.icon(
                   icon: const Icon(Icons.copy, size: 16),
-                  label: const Text('Copy Invite Link'),
+                  label: const Text('Copy Link'),
                   onPressed: () {
-                    Clipboard.setData(ClipboardData(text: w.shareUrl));
+                    Clipboard.setData(ClipboardData(
+                        text: w.shareUrl.isNotEmpty
+                            ? w.shareUrl
+                            : w.directPortalUrl));
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Invite URL copied!')),
+                      const SnackBar(content: Text('Customer link copied!')),
                     );
                   },
                 ),
@@ -322,7 +402,7 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
                     foregroundColor: Colors.white,
                   ),
                   icon: const Icon(Icons.chat_rounded, size: 18),
-                  label: const Text('Send WhatsApp'),
+                  label: const Text('Send on WhatsApp'),
                   onPressed: () =>
                       WeddingVaultService.instance.shareWeddingInviteViaWhatsApp(w),
                 ),
@@ -335,11 +415,11 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
             value: w.originalDownloadLocked,
             activeColor: AppColors.warning,
             title: const Text(
-              'Lock Original Video Download',
+              'Pause Full Original Video Download',
               style: TextStyle(color: AppColors.textPrimary),
             ),
             subtitle: const Text(
-              'Unlocked by default. You can also toggle original_download_locked from Firestore.',
+              'Open by default. Turn ON if payment is pending — photo selection and online watch still stay open.',
               style: TextStyle(color: AppColors.textMuted, fontSize: 12),
             ),
             onChanged: _toggleOriginalLock,
@@ -367,7 +447,7 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('${j.type.toUpperCase()}: ${j.message}',
+                      Text('${_friendlyJobTitle(j)}: ${j.message}',
                           style: const TextStyle(color: AppColors.textPrimary)),
                       const SizedBox(height: 4),
                       LinearProgressIndicator(
@@ -397,7 +477,7 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'Wedding Films (Dual Files)',
+                'Wedding Videos',
                 style: TextStyle(
                   color: AppColors.gold,
                   fontWeight: FontWeight.bold,
@@ -414,50 +494,53 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
           const SizedBox(height: 10),
           if (w.videos.isEmpty)
             const Text(
-              'No videos attached yet. Attach your Original Mixed Video and optionally attach your compact video exported from Slim4K.',
+              'No videos added yet. Tap Add Video to pick your main wedding video (and optional smaller copy from Slim4K).',
               style: TextStyle(color: AppColors.textMuted),
             )
           else
             ...w.videos.map((v) {
-                  final hasSlim = v.slimSizeBytes > 0;
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 8),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.surface,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              final hasSlim = v.slimSizeBytes > 0;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(v.title,
-                                style: const TextStyle(
-                                    color: AppColors.textPrimary,
-                                    fontWeight: FontWeight.bold)),
-                            Text(
-                                hasSlim ? 'DUAL (SLIM4K + ORIG)' : 'ORIGINAL ONLY',
-                                style: TextStyle(
-                                  color: hasSlim ? AppColors.success : AppColors.info,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                )),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
+                        Text(v.title,
+                            style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontWeight: FontWeight.bold)),
                         Text(
-                          hasSlim
-                              ? 'Original Mixed: ${formatVaultBytes(v.originalSizeBytes)} • Slim4K HD: ${formatVaultBytes(v.slimSizeBytes)}'
-                              : 'Original Mixed: ${formatVaultBytes(v.originalSizeBytes)} (attach Slim4K file anytime for compact streaming)',
-                          style: const TextStyle(
-                              color: AppColors.textMuted, fontSize: 12),
-                        ),
+                            hasSlim
+                                ? 'Compact + Original Ready'
+                                : 'Original Ready',
+                            style: TextStyle(
+                              color:
+                                  hasSlim ? AppColors.success : AppColors.info,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            )),
                       ],
                     ),
-                  );
-                }),
+                    const SizedBox(height: 4),
+                    Text(
+                      hasSlim
+                          ? 'Full Original: ${formatVaultBytes(v.originalSizeBytes)} • Phone Copy (Slim4K): ${formatVaultBytes(v.slimSizeBytes)}'
+                          : 'Full Original: ${formatVaultBytes(v.originalSizeBytes)}',
+                      style: const TextStyle(
+                          color: AppColors.textMuted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              );
+            }),
         ],
       ),
     );
@@ -479,7 +562,7 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Photos (${w.selectedCount}/${w.albumQuota} Selected)',
+                'Photos (${w.selectedCount} / ${w.albumQuota} Chosen)',
                 style: const TextStyle(
                   color: AppColors.gold,
                   fontWeight: FontWeight.bold,
@@ -489,7 +572,7 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
               ElevatedButton.icon(
                 onPressed: _showImportPhotosDialog,
                 icon: const Icon(Icons.folder_open_rounded, size: 18),
-                label: const Text('Import Folder'),
+                label: const Text('Add Photo Folder'),
               ),
             ],
           ),
@@ -498,21 +581,24 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              OutlinedButton.icon(
-                icon: const Icon(Icons.cloud_upload_rounded, size: 16),
-                label: const Text('Sync Previews to R2'),
-                onPressed: () async {
-                  await WeddingVaultService.instance.syncPhotosToR2(w.id);
-                  if (!mounted) return;
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                        content: Text('Queued Cloudflare R2 preview sync.')),
-                  );
-                },
-              ),
+              if (_health.r2Configured)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.cloud_upload_rounded, size: 16),
+                  label: const Text('Upload for Night Viewing'),
+                  onPressed: () async {
+                    await WeddingVaultService.instance.syncPhotosToR2(w.id);
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text(
+                            'Uploading small photo previews so customers can choose photos even at night.'),
+                      ),
+                    );
+                  },
+                ),
               ElevatedButton.icon(
                 icon: const Icon(Icons.download_done_rounded, size: 16),
-                label: Text('Export Selected (${selectedPhotos.length})'),
+                label: Text('Save Chosen Photos (${selectedPhotos.length})'),
                 onPressed: selectedPhotos.isEmpty ? null : _exportSelected,
               ),
             ],
@@ -520,7 +606,7 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
           const SizedBox(height: 12),
           if (selectedPhotos.isEmpty)
             const Text(
-              'No customer selections yet. Share the link & PIN above so couples can select album photos from phone/browser.',
+              'No photos chosen yet. Send the link & PIN above on WhatsApp so the family can tap ♥ on photos they want in their album.',
               style: TextStyle(color: AppColors.textMuted),
             )
           else
@@ -532,7 +618,7 @@ class _WeddingDetailScreenState extends State<WeddingDetailScreen> {
                   title: Text('${p.folderName} / ${p.fileName}',
                       style: const TextStyle(color: AppColors.textPrimary)),
                   subtitle: p.comment.isNotEmpty
-                      ? Text('Note: ${p.comment}',
+                      ? Text('Customer Note: ${p.comment}',
                           style: const TextStyle(color: AppColors.info))
                       : null,
                 )),

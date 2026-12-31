@@ -18,7 +18,7 @@ String buildCustomerWebPortalHtml(VaultConfig config, {String? initialSlug}) {
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <link rel="manifest" href="/manifest.webmanifest" />
-  <title>$studioNameEsc — Wedding Gallery & Film Vault</title>
+  <title>$studioNameEsc — Wedding Photos & Videos</title>
   <style>
     :root {
       --bg: #0D0D0F;
@@ -203,17 +203,17 @@ String buildCustomerWebPortalHtml(VaultConfig config, {String? initialSlug}) {
   <div class="container">
     <!-- Login Card -->
     <div id="loginView" class="card" style="max-width:460px;margin:28px auto;">
-      <h2 style="margin-top:0;color:var(--gold)">Access Wedding Vault</h2>
-      <p class="muted">Enter your Wedding Code and PIN shared by $studioNameEsc via WhatsApp to select album photos, play films online, or download full-quality files.</p>
+      <h2 style="margin-top:0;color:var(--gold)">Open Your Wedding Gallery</h2>
+      <p class="muted">Enter your Wedding Code and PIN sent by $studioNameEsc on WhatsApp to choose photos for your album, watch videos online, or download full quality.</p>
       <div style="margin-bottom:12px;">
-        <label class="muted">Wedding Code / Slug</label>
+        <label class="muted">Wedding Code</label>
         <input id="codeInput" placeholder="e.g. rohit-priya" />
       </div>
       <div style="margin-bottom:14px;">
-        <label class="muted">Secret PIN</label>
+        <label class="muted">PIN</label>
         <input id="pinInput" type="password" inputmode="numeric" placeholder="Enter PIN" />
       </div>
-      <button class="btn-gold" style="width:100%" onclick="loginWithCredentials()">Open My Wedding Gallery</button>
+      <button class="btn-gold" style="width:100%" onclick="loginWithCredentials()">View Photos & Videos</button>
       <p id="loginError" style="color:var(--err);font-size:13px;margin-top:10px;"></p>
     </div>
 
@@ -226,14 +226,14 @@ String buildCustomerWebPortalHtml(VaultConfig config, {String? initialSlug}) {
             <div id="weddingMeta" class="muted"></div>
           </div>
           <div class="row">
-            <span id="selectionCounter" class="pill">0 / 250 Selected</span>
-            <button id="submitBtn" class="btn-ok" onclick="submitSelections()">Finalize Album Selection</button>
+            <span id="selectionCounter" class="pill">0 / 250 Chosen</span>
+            <button id="submitBtn" class="btn-ok" onclick="submitSelections()">Send Selection to Studio</button>
           </div>
         </div>
         <div class="tabs">
           <button class="tab active" id="tabPhotos" onclick="switchSection('photos')">Photos</button>
-          <button class="tab" id="tabVideos" onclick="switchSection('videos')">Wedding Films & Download</button>
-          <button class="tab" id="tabSelected" onclick="switchSection('selected')">Only Selected</button>
+          <button class="tab" id="tabVideos" onclick="switchSection('videos')">Wedding Videos</button>
+          <button class="tab" id="tabSelected" onclick="switchSection('selected')">My Chosen Photos</button>
         </div>
       </div>
 
@@ -340,7 +340,7 @@ String buildCustomerWebPortalHtml(VaultConfig config, {String? initialSlug}) {
         saveWalletSession(data);
         await openSession(data);
       } catch (e) {
-        document.getElementById('loginError').textContent = 'Cannot reach studio server: ' + e;
+        document.getElementById('loginError').textContent = 'Could not connect right now. Please try again shortly.';
       }
     }
 
@@ -352,7 +352,7 @@ String buildCustomerWebPortalHtml(VaultConfig config, {String? initialSlug}) {
       const w = session.wedding;
       document.getElementById('coupleHeading').textContent = w.coupleTitle;
       document.getElementById('weddingMeta').textContent =
-        (w.eventDate ? w.eventDate + ' • ' : '') + 'Quota: ' + w.albumQuota + ' album photos';
+        (w.eventDate ? w.eventDate + ' • ' : '') + 'Choose up to ' + w.albumQuota + ' photos';
 
       const res = await fetch('/api/public/weddings/' + encodeURIComponent(w.id) + '/photos', {
         headers: { 'Authorization': 'Bearer ' + session.token }
@@ -376,7 +376,7 @@ String buildCustomerWebPortalHtml(VaultConfig config, {String? initialSlug}) {
     function updateCounter() {
       const selectedCount = allPhotos.filter(p => p.selected).length;
       const quota = currentSession.wedding.albumQuota || 250;
-      document.getElementById('selectionCounter').textContent = selectedCount + ' / ' + quota + ' Selected';
+      document.getElementById('selectionCounter').textContent = selectedCount + ' / ' + quota + ' Chosen';
     }
 
     function switchSection(sec) {
@@ -485,7 +485,7 @@ String buildCustomerWebPortalHtml(VaultConfig config, {String? initialSlug}) {
       const videos = currentSession.videos || [];
       const w = currentSession.wedding;
       if (videos.length === 0) {
-        list.innerHTML = '<div class="card muted">No wedding films uploaded for this wedding yet.</div>';
+        list.innerHTML = '<div class="card muted">No wedding videos added yet.</div>';
         return;
       }
       list.innerHTML = videos.map(v => `
@@ -493,14 +493,14 @@ String buildCustomerWebPortalHtml(VaultConfig config, {String? initialSlug}) {
           <div class="row" style="justify-content:space-between;">
             <div>
               <strong style="font-size:16px;color:var(--gold);">\${v.title}</strong>
-              <div class="muted">\${v.category} • \${v.hasSlimFile ? 'Slim HD: ' + formatBytes(v.slimSizeBytes) + ' • ' : ''}Studio Original: \${formatBytes(v.originalSizeBytes)}</div>
+              <div class="muted">\${v.category} • \${v.hasSlimFile ? 'Compact Size: ' + formatBytes(v.slimSizeBytes) + ' • ' : ''}Original Size: \${formatBytes(v.originalSizeBytes)}</div>
             </div>
             <div class="row">
-              <button class="btn-gold" onclick="playVideo('\${v.id}', '\${v.streamUrl}')">Play Online</button>
-              \${v.hasSlimFile ? `<a href="\${v.slimDownloadUrl}" download style="text-decoration:none;"><button class="btn-ok">Download Slim HD (\${formatBytes(v.slimSizeBytes)})</button></a>` : ''}
+              <button class="btn-gold" onclick="playVideo('\${v.id}', '\${v.streamUrl}')">Watch Online</button>
+              \${v.hasSlimFile ? `<a href="\${v.slimDownloadUrl}" download style="text-decoration:none;"><button class="btn-ok">Download Compact (\${formatBytes(v.slimSizeBytes)})</button></a>` : ''}
               \${w.originalDownloadLocked
-                ? `<button class="btn-warn" onclick="alert(\${JSON.stringify(w.originalLockMessage).replace(/"/g, '&quot;')})">Original Locked</button>`
-                : `<a href="\${v.originalDownloadUrl}" download style="text-decoration:none;"><button class="btn-outline">Download Original (\${formatBytes(v.originalSizeBytes)})</button></a>`
+                ? `<button class="btn-warn" onclick="alert(\${JSON.stringify(w.originalLockMessage).replace(/"/g, '&quot;')})">Full Video Locked</button>`
+                : `<a href="\${v.originalDownloadUrl}" download style="text-decoration:none;"><button class="btn-outline">Download Full Original (\${formatBytes(v.originalSizeBytes)})</button></a>`
               }
             </div>
           </div>
@@ -541,7 +541,7 @@ String buildCustomerWebPortalHtml(VaultConfig config, {String? initialSlug}) {
 
 String buildPwaManifestJson(VaultConfig config) {
   return encodePrettyJson({
-    'name': '${config.studioName} Wedding Vault',
+    'name': '${config.studioName} Wedding Gallery',
     'short_name': config.studioName,
     'description': config.studioTagline,
     'start_url': '/',

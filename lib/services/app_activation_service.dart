@@ -73,7 +73,7 @@ class ActivationInfo {
   String get effectiveVaultLockMessage =>
       (vaultLockReason != null && vaultLockReason!.trim().isNotEmpty)
           ? vaultLockReason!
-          : 'Wedding Vault & Media Server payment lock is active. Please contact NeerTech Technologies to unlock.';
+          : 'Wedding photo & video sharing is currently locked. Please contact NeerTech Technologies to unlock.';
 
   bool get isGracePeriod => isActive && daysDisconnected > 0 && daysDisconnected <= 15;
   int get daysRemaining => (15 - daysDisconnected).clamp(0, 15);

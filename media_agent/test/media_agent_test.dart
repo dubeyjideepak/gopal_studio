@@ -346,7 +346,7 @@ void main() {
       expect(portalRes.body, contains('Gopal Studio'));
       final manifestRes = await client.get(Uri.parse('$publicBase/manifest.webmanifest'));
       expect(manifestRes.statusCode, equals(200));
-      expect(manifestRes.body, contains('Gopal Studio Wedding Vault'));
+      expect(manifestRes.body, contains('Gopal Studio Wedding Gallery'));
     });
   });
 }

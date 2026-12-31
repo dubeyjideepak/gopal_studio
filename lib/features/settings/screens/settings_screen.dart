@@ -292,7 +292,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const _CloudBackupCard(),
 
           const SizedBox(height: 24),
-          const _SectionTitle('Wedding Vault & Media Server'),
+          const _SectionTitle('Wedding Photo & Video Sharing'),
           const SizedBox(height: 12),
           Container(
             margin: const EdgeInsets.only(bottom: 8),
@@ -302,13 +302,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               border: Border.all(color: AppColors.gold.withValues(alpha: 0.4), width: 0.8),
             ),
             child: ListTile(
-              leading: const Icon(Icons.cloud_done_rounded, color: AppColors.gold, size: 22),
+              leading: const Icon(Icons.photo_library_rounded, color: AppColors.gold, size: 22),
               title: const Text(
-                'Wedding Photo Selection & Film Vault',
+                'Online Wedding Gallery & Video Sharing',
                 style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600),
               ),
               subtitle: const Text(
-                'Host multi-wedding videos (Original + Slim HD), Static IP Caddy SSL & Cloudflare R2 previews',
+                'Let families select album photos on their phone and watch or download wedding videos via link',
                 style: TextStyle(color: AppColors.textMuted, fontSize: 12),
               ),
               trailing: const Icon(Icons.arrow_forward_ios_rounded, color: AppColors.gold, size: 16),

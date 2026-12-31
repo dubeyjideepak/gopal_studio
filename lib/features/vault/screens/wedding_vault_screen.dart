@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/native_file_picker.dart';
 import '../../../services/app_activation_service.dart';
 import '../../../services/local_db_service.dart';
 import '../../../services/wedding_vault_service.dart';
@@ -78,11 +79,11 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
         _loading = false;
         _error = null;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted || silent) return;
       setState(() {
         _loading = false;
-        _error = '$e';
+        _error = 'Could not load wedding list. Please try again.';
       });
     }
   }
@@ -98,8 +99,8 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
       SnackBar(
         content: Text(
           ok
-              ? 'StudioBill Media Server is now running!'
-              : 'Could not start Media Agent automatically. Check Windows permissions or agent binary.',
+              ? 'Wedding sharing is now turned ON!'
+              : 'Could not start sharing on this PC. Please check permissions and try again.',
         ),
         backgroundColor: ok ? AppColors.success : AppColors.error,
       ),
@@ -118,7 +119,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
     if (!_health.ok) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Start the local Media Server first.'),
+          content: Text('Please tap Turn On first before adding a wedding.'),
           backgroundColor: AppColors.warning,
         ),
       );
@@ -139,7 +140,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
         builder: (ctx, setDlg) => AlertDialog(
           backgroundColor: AppColors.surface,
           title: const Text(
-            'New Wedding Vault',
+            'Add New Wedding',
             style: TextStyle(color: AppColors.gold),
           ),
           content: SingleChildScrollView(
@@ -151,7 +152,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                     value: selectedCustomer,
                     dropdownColor: AppColors.cardColor,
                     decoration: const InputDecoration(
-                      labelText: 'Link Existing Client (Optional)',
+                      labelText: 'Select Client (Optional)',
                     ),
                     items: _customers
                         .map((c) => DropdownMenuItem(
@@ -172,8 +173,8 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                 TextField(
                   controller: coupleCtrl,
                   decoration: const InputDecoration(
-                    labelText: 'Couple / Event Title *',
-                    hintText: 'e.g. Rohit & Priya Wedding',
+                    labelText: 'Couple / Wedding Name *',
+                    hintText: 'e.g. Rohit & Priya',
                   ),
                 ),
                 const SizedBox(height: 10),
@@ -185,20 +186,13 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                TextField(
-                  controller: slugCtrl,
-                  decoration: const InputDecoration(
-                    labelText: 'Custom URL Code / Slug (Optional)',
-                    hintText: 'e.g. rohit-priya',
-                  ),
-                ),
-                const SizedBox(height: 10),
                 Row(
                   children: [
                     Expanded(
                       child: TextField(
                         controller: pinCtrl,
-                        decoration: const InputDecoration(labelText: 'Secret PIN *'),
+                        decoration:
+                            const InputDecoration(labelText: 'Customer PIN *'),
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -206,18 +200,26 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                       child: TextField(
                         controller: quotaCtrl,
                         keyboardType: TextInputType.number,
-                        decoration:
-                            const InputDecoration(labelText: 'Album Photo Quota'),
+                        decoration: const InputDecoration(
+                            labelText: 'Max Photos to Pick'),
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 10),
                 TextField(
+                  controller: slugCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Short Link Name (Optional)',
+                    hintText: 'e.g. rohit-priya (auto if left blank)',
+                  ),
+                ),
+                const SizedBox(height: 10),
+                TextField(
                   controller: expiryCtrl,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                    labelText: 'Auto-Expiry (Days, 0 = Never)',
+                    labelText: 'Keep Link Active For (Days, 0 = Always)',
                   ),
                 ),
               ],
@@ -234,17 +236,21 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                 await WeddingVaultService.instance.createWedding(
                   coupleTitle: coupleCtrl.text.trim(),
                   eventDate: dateCtrl.text.trim(),
-                  slug: slugCtrl.text.trim().isEmpty ? null : slugCtrl.text.trim(),
+                  slug: slugCtrl.text.trim().isEmpty
+                      ? null
+                      : slugCtrl.text.trim(),
                   customerId: selectedCustomer?.id,
                   customerName: selectedCustomer?.name ?? '',
                   customerMobile: selectedCustomer?.mobile ?? '',
-                  pin: pinCtrl.text.trim().isEmpty ? '2580' : pinCtrl.text.trim(),
+                  pin: pinCtrl.text.trim().isEmpty
+                      ? '2580'
+                      : pinCtrl.text.trim(),
                   albumQuota: int.tryParse(quotaCtrl.text.trim()) ?? 250,
                   expiryDays: int.tryParse(expiryCtrl.text.trim()),
                 );
                 if (ctx.mounted) Navigator.pop(ctx, true);
               },
-              child: const Text('Create Vault'),
+              child: const Text('Create Wedding'),
             ),
           ],
         ),
@@ -278,7 +284,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
         builder: (ctx, setDlg) => AlertDialog(
           backgroundColor: AppColors.surface,
           title: const Text(
-            'Media Server, Static IP & R2 Config',
+            'Studio Sharing Settings',
             style: TextStyle(color: AppColors.gold),
           ),
           content: SizedBox(
@@ -288,27 +294,23 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    '1. Studio Branding & Domain (Static IP)',
-                    style: TextStyle(
-                        color: AppColors.gold, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 8),
                   TextField(
                     controller: studioCtrl,
-                    decoration: const InputDecoration(labelText: 'Studio Brand Name'),
+                    decoration:
+                        const InputDecoration(labelText: 'Your Studio Name'),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   TextField(
                     controller: phoneCtrl,
-                    decoration: const InputDecoration(labelText: 'Studio WhatsApp / Phone'),
+                    decoration: const InputDecoration(
+                        labelText: 'Studio WhatsApp / Phone Number'),
                   ),
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
                   TextField(
                     controller: domainCtrl,
                     decoration: const InputDecoration(
-                      labelText: 'Custom Domain (for Caddy SSL)',
-                      hintText: 'e.g. vault.gopalstudio.in',
+                      labelText: 'Your Studio Website Name (Optional)',
+                      hintText: 'e.g. gallery.gopalstudio.in',
                     ),
                     onChanged: (v) {
                       final trimmed = v.trim();
@@ -317,77 +319,118 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                       }
                     },
                   ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: publicUrlCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Public Share Base URL',
-                      hintText: 'https://vault.gopalstudio.in',
-                    ),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: rootDirCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Folder to Store Wedding Files',
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.folder_open_rounded, size: 16),
+                        label: const Text('Browse'),
+                        onPressed: () async {
+                          final picked = await NativeFilePicker.pickFolder(
+                            title: 'Choose Folder for Wedding Files',
+                          );
+                          if (picked != null) {
+                            rootDirCtrl.text = picked;
+                          }
+                        },
+                      ),
+                    ],
                   ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: rootDirCtrl,
-                    decoration: const InputDecoration(
-                      labelText: 'Vault Storage Directory (HDD/SSD)',
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextField(
-                    controller: maxStreamsCtrl,
-                    keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
-                        labelText: 'Max Concurrent Streams'),
-                  ),
-                  const SizedBox(height: 16),
-                  SwitchListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: r2Enabled,
-                    activeColor: AppColors.gold,
+                  const SizedBox(height: 14),
+                  ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    iconColor: AppColors.gold,
+                    collapsedIconColor: AppColors.textMuted,
                     title: const Text(
-                      '2. Cloudflare R2 (24x7 Photo Previews)',
-                      style: TextStyle(color: AppColors.textPrimary),
+                      'Advanced Options (Optional)',
+                      style: TextStyle(
+                        color: AppColors.gold,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                    subtitle: const Text(
-                      'Sync lightweight thumbnails so customers select photos even when PC is off.',
-                      style: TextStyle(color: AppColors.textMuted, fontSize: 12),
-                    ),
-                    onChanged: (v) => setDlg(() => r2Enabled = v),
+                    children: [
+                      const SizedBox(height: 6),
+                      TextField(
+                        controller: publicUrlCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Full Customer Web Link',
+                          hintText: 'https://gallery.gopalstudio.in',
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: maxStreamsCtrl,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'Max People Watching Together'),
+                      ),
+                      const SizedBox(height: 10),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: r2Enabled,
+                        activeColor: AppColors.gold,
+                        title: const Text(
+                          'Keep Photos Open When PC Is Off',
+                          style: TextStyle(color: AppColors.textPrimary),
+                        ),
+                        subtitle: const Text(
+                          'Optional: upload small photo previews to cloud storage so families can choose photos late at night.',
+                          style: TextStyle(
+                              color: AppColors.textMuted, fontSize: 12),
+                        ),
+                        onChanged: (v) => setDlg(() => r2Enabled = v),
+                      ),
+                      if (r2Enabled) ...[
+                        TextField(
+                          controller: r2AccCtrl,
+                          decoration: const InputDecoration(
+                              labelText: 'Cloud Account ID'),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: r2BucketCtrl,
+                          decoration: const InputDecoration(
+                              labelText: 'Storage Space Name'),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: r2KeyCtrl,
+                          decoration:
+                              const InputDecoration(labelText: 'Access Key'),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: r2SecretCtrl,
+                          obscureText: true,
+                          decoration: InputDecoration(
+                            labelText: _config.r2.hasSecretKey
+                                ? 'Secret Key (saved — leave blank to keep)'
+                                : 'Secret Key',
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          controller: r2CdnCtrl,
+                          decoration: const InputDecoration(
+                            labelText: 'Cloud Photo Web Address',
+                            hintText: 'https://photos.gopalstudio.in',
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 8),
+                    ],
                   ),
-                  if (r2Enabled) ...[
-                    TextField(
-                      controller: r2AccCtrl,
-                      decoration: const InputDecoration(labelText: 'R2 Account ID'),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: r2BucketCtrl,
-                      decoration: const InputDecoration(labelText: 'R2 Bucket Name'),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: r2KeyCtrl,
-                      decoration: const InputDecoration(labelText: 'R2 Access Key ID'),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: r2SecretCtrl,
-                      obscureText: true,
-                      decoration: InputDecoration(
-                        labelText: _config.r2.hasSecretKey
-                            ? 'R2 Secret Key (leave blank to keep existing)'
-                            : 'R2 Secret Access Key',
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: r2CdnCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Public R2 CDN Base URL',
-                        hintText: 'https://cdn.gopalstudio.in',
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -396,19 +439,6 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
               child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () async {
-                final res = await WeddingVaultService.instance.writeCaddyfile();
-                if (!ctx.mounted) return;
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  SnackBar(
-                    content: Text('Caddyfile written to ${res['path']}'),
-                    backgroundColor: AppColors.info,
-                  ),
-                );
-              },
-              child: const Text('Generate Caddyfile'),
             ),
             ElevatedButton(
               onPressed: () async {
@@ -433,7 +463,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                 await WeddingVaultService.instance.writeCaddyfile();
                 if (ctx.mounted) Navigator.pop(ctx, true);
               },
-              child: const Text('Save Settings'),
+              child: const Text('Save'),
             ),
           ],
         ),
@@ -446,7 +476,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
   @override
   Widget build(BuildContext context) {
     final activationInfo = ref.watch(activationStateProvider).valueOrNull;
-    // Defaults to true (unlocked); locks ONLY when toggled true in Firestore!
+    // Defaults to true (unlocked); locks ONLY when toggled remotely from Firebase!
     final isVaultUnlocked = activationInfo?.isVaultUnlocked ?? true;
 
     if (!isVaultUnlocked) {
@@ -466,11 +496,11 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Wedding Vault & Media Server'),
+        title: const Text('Wedding Photo & Video Sharing'),
         actions: [
           IconButton(
             icon: const Icon(Icons.tune_rounded, color: AppColors.gold),
-            tooltip: 'Server, Static IP & Cloudflare R2 Settings',
+            tooltip: 'Studio Sharing Settings',
             onPressed: _health.ok ? _showServerConfigDialog : null,
           ),
           IconButton(
@@ -484,7 +514,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
         backgroundColor: AppColors.gold,
         foregroundColor: Colors.black,
         icon: const Icon(Icons.add_photo_alternate_rounded),
-        label: const Text('New Wedding'),
+        label: const Text('Add Wedding'),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator(color: AppColors.gold))
@@ -497,7 +527,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                   const SizedBox(height: 14),
                   SearchInputBar(
                     controller: _searchCtrl,
-                    hintText: 'Search weddings by couple, slug, or mobile...',
+                    hintText: 'Search by couple name or mobile number...',
                     onChanged: (v) => setState(() => _query = v),
                   ),
                   const SizedBox(height: 14),
@@ -517,11 +547,11 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                       ),
                       child: Column(
                         children: [
-                          const Icon(Icons.video_library_outlined,
+                          const Icon(Icons.photo_library_outlined,
                               size: 48, color: AppColors.gold),
                           const SizedBox(height: 10),
                           const Text(
-                            'No Wedding Vaults Created Yet',
+                            'No Weddings Added Yet',
                             style: TextStyle(
                                 color: AppColors.textPrimary,
                                 fontWeight: FontWeight.bold,
@@ -529,7 +559,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                           ),
                           const SizedBox(height: 6),
                           const Text(
-                            'Create a wedding project to host dual-quality videos (Original + Slim HD) and let couples select album photos online.',
+                            'Add a wedding so your customer can pick album photos on their phone and watch or download wedding videos without a pendrive.',
                             textAlign: TextAlign.center,
                             style: TextStyle(color: AppColors.textMuted),
                           ),
@@ -537,7 +567,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                           ElevatedButton.icon(
                             onPressed: _showCreateWeddingDialog,
                             icon: const Icon(Icons.add),
-                            label: const Text('Create First Wedding Vault'),
+                            label: const Text('Add First Wedding'),
                           ),
                         ],
                       ),
@@ -570,8 +600,10 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
           Row(
             children: [
               Icon(
-                online ? Icons.cloud_done_rounded : Icons.cloud_off_rounded,
-                color: online ? AppColors.success : AppColors.error,
+                online
+                    ? Icons.check_circle_rounded
+                    : Icons.power_settings_new_rounded,
+                color: online ? AppColors.success : AppColors.warning,
               ),
               const SizedBox(width: 10),
               Expanded(
@@ -580,8 +612,8 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                   children: [
                     Text(
                       online
-                          ? 'Media Agent Online (Admin :${_health.adminPort} • Public :${_health.publicPort})'
-                          : 'Media Agent Offline',
+                          ? 'Sharing Service is Ready'
+                          : 'Sharing Service is Stopped',
                       style: const TextStyle(
                         color: AppColors.textPrimary,
                         fontWeight: FontWeight.bold,
@@ -589,8 +621,8 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                     ),
                     Text(
                       online
-                          ? 'Portal: ${_config.publicBaseUrl} • Active Streams: ${_health.activeVideoStreams}/${_health.maxConcurrentStreams}'
-                          : 'Click Start Media Server to host wedding photos & films from this PC.',
+                          ? 'Share Link: ${_config.publicBaseUrl} • Watching Now: ${_health.activeVideoStreams}'
+                          : 'Tap Turn On so customers can open their wedding photos & videos.',
                       style: const TextStyle(
                           color: AppColors.textMuted, fontSize: 12),
                     ),
@@ -600,15 +632,16 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
               if (!online)
                 ElevatedButton(
                   onPressed: _startingAgent ? null : _startAgentManually,
-                  child: Text(_startingAgent ? 'Starting...' : 'Start Server'),
+                  child: Text(_startingAgent ? 'Starting...' : 'Turn On'),
                 )
               else
                 IconButton(
                   icon: const Icon(Icons.open_in_new_rounded,
                       color: AppColors.gold),
-                  tooltip: 'Open Local Customer Portal',
+                  tooltip: 'Preview Customer Page',
                   onPressed: () {
-                    final uri = Uri.parse('http://127.0.0.1:${_health.publicPort}/');
+                    final uri =
+                        Uri.parse('http://127.0.0.1:${_health.publicPort}/');
                     launchUrl(uri, mode: LaunchMode.externalApplication);
                   },
                 ),
@@ -620,21 +653,23 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
               spacing: 8,
               runSpacing: 6,
               children: [
-                const _BadgeChip(
-                  label: 'Dual Video Mode (Original + Slim4K)',
+                _BadgeChip(
+                  label: '${_weddings.length} Weddings Ready',
                   color: AppColors.success,
                 ),
                 _BadgeChip(
                   label: _health.r2Configured
-                      ? 'R2 24x7 Sync Ready'
-                      : 'R2 Not Set (PC Preview Mode)',
-                  color: _health.r2Configured ? AppColors.info : AppColors.textMuted,
+                      ? '24×7 Night Photo Selection: On'
+                      : 'Works While PC Is On',
+                  color: _health.r2Configured
+                      ? AppColors.info
+                      : AppColors.textMuted,
                 ),
                 if (Platform.isWindows)
                   ActionChip(
                     avatar: const Icon(Icons.bolt_rounded,
                         size: 16, color: AppColors.gold),
-                    label: const Text('Enable Always-On Startup'),
+                    label: const Text('Start Automatically with Windows'),
                     onPressed: _registerStartupTask,
                   ),
               ],
@@ -677,7 +712,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          'Code: ${w.slug} • PIN: ${w.accessPinPlain}${w.customerMobile.isNotEmpty ? ' • ${w.customerMobile}' : ''}',
+                          'Wedding Code: ${w.slug} • PIN: ${w.accessPinPlain}${w.customerMobile.isNotEmpty ? ' • ${w.customerMobile}' : ''}',
                           style: const TextStyle(
                               color: AppColors.textMuted, fontSize: 12),
                         ),
@@ -686,7 +721,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                   ),
                   IconButton(
                     icon: const Icon(Icons.share_rounded, color: AppColors.whatsapp),
-                    tooltip: 'Share Link & PIN on WhatsApp',
+                    tooltip: 'Send Link & PIN on WhatsApp',
                     onPressed: () =>
                         WeddingVaultService.instance.shareWeddingInviteViaWhatsApp(w),
                   ),
@@ -699,7 +734,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                 children: [
                   _BadgeChip(
                     label:
-                        'Photos: ${w.selectedCount}/${w.albumQuota} Selected (${w.photoCount} total)',
+                        'Chosen: ${w.selectedCount} of ${w.albumQuota} (${w.photoCount} photos)',
                     color: AppColors.gold,
                   ),
                   _BadgeChip(
@@ -708,8 +743,8 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                   ),
                   _BadgeChip(
                     label: w.originalDownloadLocked
-                        ? 'Original Locked (Firestore)'
-                        : 'Original Unlocked',
+                        ? 'Full Video Download Locked'
+                        : 'Downloads Open',
                     color: w.originalDownloadLocked
                         ? AppColors.warning
                         : AppColors.success,
@@ -726,7 +761,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
   Widget _buildVaultPaymentLockView(ActivationInfo info) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Wedding Vault Locked')),
+      appBar: AppBar(title: const Text('Feature Locked')),
       body: Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
@@ -745,7 +780,7 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                   const Icon(Icons.lock_rounded, color: AppColors.gold, size: 56),
                   const SizedBox(height: 14),
                   const Text(
-                    'Wedding Vault & Media Server Locked',
+                    'Wedding Sharing Locked',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       color: AppColors.gold,
@@ -761,9 +796,10 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                   ),
                   const SizedBox(height: 14),
                   SelectableText(
-                    'Client ID: ${info.clientId}',
+                    'Account Code: ${info.clientId}',
                     style: const TextStyle(
                       color: AppColors.textMuted,
+                      fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -775,17 +811,17 @@ class _WeddingVaultScreenState extends ConsumerState<WeddingVaultScreen> {
                           onPressed: () => ref
                               .read(activationStateProvider.notifier)
                               .checkActivation(forceOnlineCheck: true),
-                          child: const Text('Verify Status'),
+                          child: const Text('Check Again'),
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: ElevatedButton.icon(
                           icon: const Icon(Icons.chat_rounded, size: 18),
-                          label: const Text('Unlock via WhatsApp'),
+                          label: const Text('Unlock on WhatsApp'),
                           onPressed: () {
                             final msg = Uri.encodeComponent(
-                              'Hello, please unlock Wedding Vault add-on for Client ID: ${info.clientId}',
+                              'Hello, please unlock Wedding Photo & Video Sharing for Account Code: ${info.clientId}',
                             );
                             launchUrl(
                               Uri.parse('https://wa.me/917458829500?text=$msg'),

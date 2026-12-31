@@ -91,14 +91,14 @@ class WeddingVaultService {
     return false;
   }
 
-  /// Registers an always-on Windows Scheduled Task so the server keeps running even when UI closes.
+  /// Registers an always-on Windows Scheduled Task so sharing runs automatically when Windows starts.
   Future<String> installAlwaysOnWindowsTask() async {
     if (kIsWeb || !Platform.isWindows) {
-      return 'Background startup service registration is only supported on Windows PCs.';
+      return 'Automatic startup is only needed on Windows PCs.';
     }
     final bin = resolveAgentBinaryPath();
     if (bin == null) {
-      return 'StudioBillMediaAgent.exe was not found next to StudioBillPro.exe.';
+      return 'Background sharing helper was not found next to StudioBillPro.exe.';
     }
 
     final result = await Process.run('schtasks', [
@@ -114,9 +114,9 @@ class WeddingVaultService {
       '"$bin"',
     ]);
     if (result.exitCode == 0) {
-      return 'Always-on background task registered cleanly (runs at Windows logon).';
+      return 'Turned on! Sharing will start automatically whenever Windows opens.';
     }
-    return 'Task registration returned code ${result.exitCode}: ${result.stderr}';
+    return 'Could not turn on automatic startup (${result.exitCode}). Please run as Administrator.';
   }
 
   Future<VaultConfigModel> getConfig() async {
@@ -327,21 +327,21 @@ class WeddingVaultService {
   Future<void> shareWeddingInviteViaWhatsApp(VaultWeddingModel wedding) async {
     final profile = await LocalDbService.instance.getBusinessProfile();
     final msg = StringBuffer()
-      ..writeln('*${profile.businessName}* — Digital Wedding Vault')
+      ..writeln('*${profile.businessName}* — Your Wedding Photos & Videos')
       ..writeln('')
       ..writeln('Wedding: *${wedding.coupleTitle}*')
-      ..writeln('Album Quota: ${wedding.albumQuota} photos')
+      ..writeln('Photos to Choose for Album: ${wedding.albumQuota}')
       ..writeln('')
-      ..writeln('Direct Gallery & Film Link:')
+      ..writeln('Open Your Wedding Link:')
       ..writeln(wedding.shareUrl.isNotEmpty
           ? wedding.shareUrl
           : wedding.directPortalUrl)
       ..writeln('')
-      ..writeln('Manual Login Code: *${wedding.slug}*')
+      ..writeln('Wedding Code: *${wedding.slug}*')
       ..writeln('PIN: *${wedding.accessPinPlain}*')
       ..writeln('')
       ..writeln(
-        'Select your favorite album photos on phone, play wedding film online, and download HD / Original quality directly!',
+        'Open the link on your phone to choose favorite photos for your album, watch your wedding video online, or download full quality!',
       );
 
     final digits = wedding.customerMobile.replaceAll(RegExp(r'\D'), '');
