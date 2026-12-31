@@ -159,6 +159,22 @@ jobs:
           CL: "/await /D_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS /D_SILENCE_EXPERIMENTAL_COROUTINE_SUPPORT_DEPRECATION_WARNING /D_SILENCE_ALL_CXX17_DEPRECATION_WARNINGS /D_SILENCE_ALL_CXX20_DEPRECATION_WARNINGS /D_SILENCE_ALL_CXX23_DEPRECATION_WARNINGS"
         run: flutter build windows --release
 
+      - name: Build Standalone Media Agent (.exe)
+        shell: pwsh
+        run: |
+          $ReleaseDir = if (Test-Path "build\windows\x64\runner\Release\StudioBillPro.exe") {
+            "build\windows\x64\runner\Release"
+          } elseif (Test-Path "build\windows\runner\Release\StudioBillPro.exe") {
+            "build\windows\runner\Release"
+          } else {
+            Get-ChildItem -Path "build\windows" -Filter "StudioBillPro.exe" -Recurse | Select-Object -First 1 | ForEach-Object { $_.DirectoryName }
+          }
+          $FullReleasePath = (Resolve-Path $ReleaseDir).Path
+          Push-Location media_agent
+          dart pub get
+          dart compile exe bin/media_agent.dart -o "$FullReleasePath\StudioBillMediaAgent.exe"
+          Pop-Location
+
       - name: Install Inno Setup
         run: choco install innosetup -y
 

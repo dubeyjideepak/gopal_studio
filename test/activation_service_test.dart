@@ -293,4 +293,54 @@ void main() {
       expect(upToDate.hasOptionalUpdate, isFalse);
     });
   });
+
+  group('Wedding Vault Default-Unlocked Remote Payment Lock Tests', () {
+    test('vault is unlocked by default even without vault flags in Firestore', () async {
+      final service = AppActivationService.instance;
+      final info = await service.checkAndSyncActivation();
+      expect(info.isVaultUnlocked, isTrue);
+
+      await service.handleRemoteAppConfig({'app_is_active': true});
+      final afterApp = await service.checkAndSyncActivation();
+      expect(afterApp.isVaultUnlocked, isTrue);
+    });
+
+    test('admin can remotely lock & unlock Wedding Vault from Firestore global or client doc', () async {
+      final service = AppActivationService.instance;
+
+      await service.handleRemoteAppConfig({
+        'app_is_active': true,
+        'vault_locked': true,
+        'vault_lock_message': 'Activate Annual Media Vault Plan to resume.',
+      });
+      var info = await service.checkAndSyncActivation();
+      expect(info.isActive, isTrue); // Billing remains active!
+      expect(info.isVaultUnlocked, isFalse);
+      expect(
+        info.effectiveVaultLockMessage,
+        equals('Activate Annual Media Vault Plan to resume.'),
+      );
+
+      // Re-unlock globally, then test per-client payment lock
+      await service.handleRemoteAppConfig({'app_is_active': true, 'vault_locked': false});
+      await service.handleRemoteClientConfig({
+        'is_active': true,
+        'vault_locked': true,
+        'vault_lock_message': 'Client vault subscription payment due.',
+      });
+      info = await service.checkAndSyncActivation();
+      expect(info.isVaultUnlocked, isFalse);
+      expect(
+        info.effectiveVaultLockMessage,
+        equals('Client vault subscription payment due.'),
+      );
+
+      await service.handleRemoteClientConfig({
+        'is_active': true,
+        'vault_locked': false,
+      });
+      info = await service.checkAndSyncActivation();
+      expect(info.isVaultUnlocked, isTrue);
+    });
+  });
 }

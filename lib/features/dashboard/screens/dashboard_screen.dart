@@ -461,7 +461,7 @@ class _QuickActions extends StatelessWidget {
             const SizedBox(width: 8),
             _ActionBtn(icon: Icons.bar_chart_rounded, label: 'Reports', color: AppColors.success, onTap: () => context.go('/reports')),
             const SizedBox(width: 8),
-            _ActionBtn(icon: Icons.history_rounded, label: 'History', color: AppColors.warning, onTap: () => context.go('/reports')),
+            _ActionBtn(icon: Icons.cloud_done_rounded, label: 'Vault', color: AppColors.warning, onTap: () => context.push('/vault')),
           ],
         ),
       ],

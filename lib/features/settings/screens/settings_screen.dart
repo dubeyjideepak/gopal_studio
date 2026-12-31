@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:go_router/go_router.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:intl/intl.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -289,6 +290,31 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           const _SectionTitle('Cloud Data Backup & Restore (Firestore)'),
           const SizedBox(height: 12),
           const _CloudBackupCard(),
+
+          const SizedBox(height: 24),
+          const _SectionTitle('Wedding Vault & Media Server'),
+          const SizedBox(height: 12),
+          Container(
+            margin: const EdgeInsets.only(bottom: 8),
+            decoration: BoxDecoration(
+              color: AppColors.cardColor,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppColors.gold.withValues(alpha: 0.4), width: 0.8),
+            ),
+            child: ListTile(
+              leading: const Icon(Icons.cloud_done_rounded, color: AppColors.gold, size: 22),
+              title: const Text(
+                'Wedding Photo Selection & Film Vault',
+                style: TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600),
+              ),
+              subtitle: const Text(
+                'Host multi-wedding videos (Original + Slim HD), Static IP Caddy SSL & Cloudflare R2 previews',
+                style: TextStyle(color: AppColors.textMuted, fontSize: 12),
+              ),
+              trailing: const Icon(Icons.arrow_forward_ios_rounded, color: AppColors.gold, size: 16),
+              onTap: () => context.push('/vault'),
+            ),
+          ),
 
           const SizedBox(height: 24),
           const _SectionTitle('System & Updates'),

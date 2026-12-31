@@ -29,6 +29,9 @@ class GitHubReleaseInfo {
 class ActivationInfo {
   final bool isActive;
   final bool appIsActive;
+  final bool vaultAppUnlocked;
+  final bool vaultClientUnlocked;
+  final String? vaultLockReason;
   final String appId;
   final String clientId;
   final DateTime? lastConnectedAt;
@@ -46,6 +49,9 @@ class ActivationInfo {
   const ActivationInfo({
     required this.isActive,
     this.appIsActive = true,
+    this.vaultAppUnlocked = true,
+    this.vaultClientUnlocked = true,
+    this.vaultLockReason,
     required this.appId,
     required this.clientId,
     this.lastConnectedAt,
@@ -60,6 +66,14 @@ class ActivationInfo {
     this.updateMessage,
     this.downloadUrl,
   });
+
+  /// Defaults to true (unlocked) until explicitly locked in Firestore (`vault_locked: true`).
+  bool get isVaultUnlocked => isActive && vaultAppUnlocked && vaultClientUnlocked;
+
+  String get effectiveVaultLockMessage =>
+      (vaultLockReason != null && vaultLockReason!.trim().isNotEmpty)
+          ? vaultLockReason!
+          : 'Wedding Vault & Media Server payment lock is active. Please contact NeerTech Technologies to unlock.';
 
   bool get isGracePeriod => isActive && daysDisconnected > 0 && daysDisconnected <= 15;
   int get daysRemaining => (15 - daysDisconnected).clamp(0, 15);
@@ -98,6 +112,9 @@ class ActivationInfo {
   ActivationInfo copyWith({
     bool? isActive,
     bool? appIsActive,
+    bool? vaultAppUnlocked,
+    bool? vaultClientUnlocked,
+    String? vaultLockReason,
     String? appId,
     String? clientId,
     DateTime? lastConnectedAt,
@@ -115,6 +132,9 @@ class ActivationInfo {
     return ActivationInfo(
       isActive: isActive ?? this.isActive,
       appIsActive: appIsActive ?? this.appIsActive,
+      vaultAppUnlocked: vaultAppUnlocked ?? this.vaultAppUnlocked,
+      vaultClientUnlocked: vaultClientUnlocked ?? this.vaultClientUnlocked,
+      vaultLockReason: vaultLockReason ?? this.vaultLockReason,
       appId: appId ?? this.appId,
       clientId: clientId ?? this.clientId,
       lastConnectedAt: lastConnectedAt ?? this.lastConnectedAt,
@@ -195,6 +215,11 @@ class AppActivationService {
   // Persisted global kill-switch & force-update metadata
   static const String _keyAppIsActive = 'app_remote_app_is_active';
   static const String _keyAppLockReason = 'app_remote_app_lock_reason';
+  static const String _keyVaultAppUnlocked = 'app_remote_vault_app_unlocked';
+  static const String _keyVaultAppLockReason = 'app_remote_vault_app_lock_reason';
+  static const String _keyVaultClientUnlocked = 'app_remote_vault_client_unlocked';
+  static const String _keyVaultClientLockReason =
+      'app_remote_vault_client_lock_reason';
   static const String _keyLatestVersion = 'app_remote_latest_version';
   static const String _keyMinRequiredVersion = 'app_remote_min_required_version';
   static const String _keyForceUpdate = 'app_remote_force_update';
@@ -433,6 +458,14 @@ class AppActivationService {
     return null;
   }
 
+  bool _parseVaultUnlockedFlag(Map<String, dynamic> data) {
+    if (data['vault_locked'] == true) return false;
+    if (data.containsKey('vault_active') && data['vault_active'] == false) {
+      return false;
+    }
+    return true;
+  }
+
   Future<void> _persistAppConfig(
     SharedPreferences prefs,
     Map<String, dynamic> data,
@@ -441,6 +474,15 @@ class AppActivationService {
     final bool appIsActive =
         data.containsKey('app_is_active') ? (data['app_is_active'] == true) : true;
     await prefs.setBool(_keyAppIsActive, appIsActive);
+
+    final bool vaultUnlocked = _parseVaultUnlockedFlag(data);
+    await prefs.setBool(_keyVaultAppUnlocked, vaultUnlocked);
+    final rawVaultMsg = (data['vault_lock_message'] ?? data['lock_message']) as String?;
+    if (!vaultUnlocked && rawVaultMsg != null && rawVaultMsg.trim().isNotEmpty) {
+      await prefs.setString(_keyVaultAppLockReason, rawVaultMsg.trim());
+    } else {
+      await prefs.remove(_keyVaultAppLockReason);
+    }
 
     final rawLockMsg =
         (data['lock_message'] ?? data['deactivation_reason']) as String?;
@@ -485,6 +527,16 @@ class AppActivationService {
     SharedPreferences prefs,
     Map<String, dynamic> data,
   ) async {
+    final bool vaultUnlocked = _parseVaultUnlockedFlag(data);
+    await prefs.setBool(_keyVaultClientUnlocked, vaultUnlocked);
+    final rawVaultMsg =
+        (data['vault_lock_message'] ?? data['deactivation_reason']) as String?;
+    if (!vaultUnlocked && rawVaultMsg != null && rawVaultMsg.trim().isNotEmpty) {
+      await prefs.setString(_keyVaultClientLockReason, rawVaultMsg.trim());
+    } else {
+      await prefs.remove(_keyVaultClientLockReason);
+    }
+
     final bool serverIsActive =
         data.containsKey('is_active') ? (data['is_active'] == true) : true;
     await prefs.setBool(_keyLocalIsActive, serverIsActive);
@@ -521,8 +573,12 @@ class AppActivationService {
 
     final appIsActive = prefs.getBool(_keyAppIsActive) ?? true;
     final appLockReason = prefs.getString(_keyAppLockReason);
+    final vaultAppUnlocked = prefs.getBool(_keyVaultAppUnlocked) ?? true;
+    final vaultAppLockReason = prefs.getString(_keyVaultAppLockReason);
     final clientIsActive = prefs.getBool(_keyLocalIsActive) ?? true;
     final clientLockReason = prefs.getString(_keyDeactivationReason);
+    final vaultClientUnlocked = prefs.getBool(_keyVaultClientUnlocked) ?? true;
+    final vaultClientLockReason = prefs.getString(_keyVaultClientLockReason);
 
     final fsLatestVersion = prefs.getString(_keyLatestVersion);
     final minRequiredVersion = prefs.getString(_keyMinRequiredVersion);
@@ -574,6 +630,11 @@ class AppActivationService {
     return ActivationInfo(
       isActive: effectivelyActive,
       appIsActive: appIsActive,
+      vaultAppUnlocked: vaultAppUnlocked,
+      vaultClientUnlocked: vaultClientUnlocked,
+      vaultLockReason: !vaultAppUnlocked
+          ? vaultAppLockReason
+          : (!vaultClientUnlocked ? vaultClientLockReason : null),
       appId: appId,
       clientId: clientId,
       lastConnectedAt: lastConnected,
@@ -747,6 +808,9 @@ class AppActivationService {
               'app_id': appId,
               'app_name': AppConstants.appName,
               'app_is_active': true,
+              'vault_active': true,
+              'vault_locked': false,
+              'vault_lock_message': '',
               'lock_message': '',
               'latest_version': currentVersion,
               'min_required_version': currentVersion,
@@ -800,6 +864,9 @@ class AppActivationService {
             'app_name': AppConstants.appName,
             'client_id': clientId,
             'is_active': true,
+            'vault_active': true,
+            'vault_locked': false,
+            'vault_lock_message': '',
             'client_name': profile.businessName,
             'owner_name': profile.ownerName,
             'phone': profile.phone1,

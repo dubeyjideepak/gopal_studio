@@ -15,6 +15,8 @@ import '../../features/customers/screens/add_customer_screen.dart';
 import '../../features/reports/screens/reports_screen.dart';
 import '../../features/settings/screens/settings_screen.dart';
 import '../../features/settlements/screens/settlement_screen.dart';
+import '../../features/vault/screens/wedding_vault_screen.dart';
+import '../../features/vault/screens/wedding_detail_screen.dart';
 import '../../services/app_activation_service.dart';
 import '../shell/main_shell.dart';
 
@@ -153,6 +155,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final customerId = state.pathParameters['id']!;
           return CustomerDetailScreen(customerId: customerId);
+        },
+      ),
+
+      // Wedding Vault & Media Server
+      GoRoute(
+        path: '/vault',
+        name: 'vault',
+        builder: (context, state) => const WeddingVaultScreen(),
+      ),
+      GoRoute(
+        path: '/vault/:id',
+        name: 'vault-detail',
+        builder: (context, state) {
+          final weddingId = state.pathParameters['id']!;
+          return WeddingDetailScreen(weddingId: weddingId);
         },
       ),
     ],

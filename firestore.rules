@@ -23,5 +23,11 @@ service cloud.firestore {
     match /business/{businessId} {
       allow read, write: if true;
     }
+    match /weddings/{weddingId} {
+      allow read, write: if true;
+      match /{allSubcollections=**} {
+        allow read, write: if true;
+      }
+    }
   }
 }
