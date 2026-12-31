@@ -37,7 +37,7 @@ class _ForceUpdateScreenState extends ConsumerState<ForceUpdateScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not reach Firestore: $e'),
+            content: Text('Could not check updates right now: $e'),
             backgroundColor: AppColors.error,
           ),
         );
@@ -222,7 +222,7 @@ class _ForceUpdateScreenState extends ConsumerState<ForceUpdateScreen> {
                   )
                 : const Icon(Icons.refresh_rounded),
             label: Text(
-              _isChecking ? 'Checking Firestore...' : 'Recheck Status',
+              _isChecking ? 'Checking...' : 'Check Again',
             ),
             style: OutlinedButton.styleFrom(
               foregroundColor: AppColors.textPrimary,

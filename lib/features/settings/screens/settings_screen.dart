@@ -12,7 +12,6 @@ import '../../../core/utils/update_launcher.dart';
 import '../../../shared/models/business_profile_model.dart';
 import '../../../services/local_db_service.dart';
 import '../../../services/app_activation_service.dart';
-import '../../../services/cloud_backup_service.dart';
 import '../../../shared/widgets/gold_text_field.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -282,14 +281,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           ),
 
           const SizedBox(height: 24),
-          const _SectionTitle('App Activation & License (Firebase)'),
+          const _SectionTitle('Account & License'),
           const SizedBox(height: 12),
           const _ActivationCard(),
-
-          const SizedBox(height: 24),
-          const _SectionTitle('Cloud Data Backup & Restore (Firestore)'),
-          const SizedBox(height: 12),
-          const _CloudBackupCard(),
 
           const SizedBox(height: 24),
           const _SectionTitle('Wedding Photo & Video Sharing'),
@@ -401,8 +395,8 @@ class _ActivationCardState extends ConsumerState<_ActivationCard> {
           SnackBar(
             content: Text(
               info.isOnline
-                  ? 'Firestore heartbeat verified! App is active.'
-                  : 'Offline mode. Operating within 15-day grace period (${info.daysRemaining} days remaining).',
+                  ? 'Account verified! App is active.'
+                  : 'Offline mode (${info.daysRemaining} days remaining).',
             ),
             backgroundColor: info.isOnline ? AppColors.success : AppColors.warning,
           ),
@@ -531,13 +525,13 @@ class _ActivationCardState extends ConsumerState<_ActivationCard> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Client ID:', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
+                  const Text('Account Code:', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
                   InkWell(
                     onTap: () {
                       Clipboard.setData(ClipboardData(text: info.clientId));
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text('Client ID copied to clipboard!'),
+                          content: Text('Account Code copied!'),
                           backgroundColor: AppColors.gold,
                           duration: Duration(seconds: 2),
                         ),
@@ -574,7 +568,7 @@ class _ActivationCardState extends ConsumerState<_ActivationCard> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('Last Heartbeat:', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
+                  const Text('Last Checked:', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
                   Text(lastSyncStr, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
                 ],
               ),
@@ -590,7 +584,7 @@ class _ActivationCardState extends ConsumerState<_ActivationCard> {
                           child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.gold),
                         )
                       : const Icon(Icons.sync_rounded, size: 16),
-                  label: Text(_isSyncing ? 'Verifying with Firestore...' : 'Sync Heartbeat to Firestore'),
+                  label: Text(_isSyncing ? 'Checking...' : 'Verify Account'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppColors.gold,
                     side: BorderSide(color: AppColors.gold.withOpacity(0.5)),
@@ -604,177 +598,6 @@ class _ActivationCardState extends ConsumerState<_ActivationCard> {
       },
       loading: () => const Center(child: CircularProgressIndicator(color: AppColors.gold)),
       error: (_, __) => const SizedBox(),
-    );
-  }
-}
-
-class _CloudBackupCard extends ConsumerWidget {
-  const _CloudBackupCard();
-
-  void _confirmRestore(BuildContext context, WidgetRef ref) {
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Row(
-          children: [
-            Icon(Icons.cloud_download_rounded, color: AppColors.gold, size: 22),
-            SizedBox(width: 8),
-            Text('Restore from Firestore', style: TextStyle(color: AppColors.textPrimary, fontSize: 16)),
-          ],
-        ),
-        content: const Text(
-          'This will download all bills, client records, and studio settings backed up for this Client ID from Firestore and merge them into your local database.\n\nDo you want to proceed?',
-          style: TextStyle(color: AppColors.textSecondary, fontSize: 13, height: 1.4),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Cancel', style: TextStyle(color: AppColors.textMuted)),
-          ),
-          ElevatedButton.icon(
-            onPressed: () async {
-              Navigator.pop(dialogCtx);
-              final success = await ref.read(cloudBackupStateProvider.notifier).restoreAll();
-              if (context.mounted) {
-                final status = ref.read(cloudBackupStateProvider);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(success
-                        ? status.lastSuccessMessage ?? 'Restore completed successfully!'
-                        : 'Restore failed: ${status.lastError ?? "Check internet connection"}'),
-                    backgroundColor: success ? AppColors.success : AppColors.error,
-                  ),
-                );
-              }
-            },
-            icon: const Icon(Icons.download_rounded, size: 16),
-            label: const Text('Restore Now'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final backupStatus = ref.watch(cloudBackupStateProvider);
-    final lastBackupStr = backupStatus.lastBackupAt != null
-        ? DateFormat('dd MMM yyyy, hh:mm a').format(backupStatus.lastBackupAt!)
-        : 'Auto-sync active';
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.cardColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border, width: 0.8),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(
-            children: [
-              Icon(Icons.cloud_sync_rounded, color: AppColors.gold, size: 20),
-              SizedBox(width: 8),
-              Text(
-                'Automatic Cloud Sync',
-                style: TextStyle(
-                  color: AppColors.textPrimary,
-                  fontWeight: FontWeight.bold,
-                  fontSize: 15,
-                ),
-              ),
-            ],
-          ),
-          const Divider(color: AppColors.border, height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Local Bills:', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
-              Text('${backupStatus.billsCount} records',
-                  style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 13)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Local Clients:', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
-              Text('${backupStatus.customersCount} records',
-                  style: const TextStyle(color: AppColors.textPrimary, fontWeight: FontWeight.w600, fontSize: 13)),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Offline Queue:', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
-              Text(
-                backupStatus.pendingCount > 0
-                    ? '${backupStatus.pendingCount} pending (syncs on reconnect)'
-                    : 'All changes synced',
-                style: TextStyle(
-                  color: backupStatus.pendingCount > 0 ? AppColors.warning : AppColors.success,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text('Last Auto-Sync:', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
-              Text(lastBackupStr, style: const TextStyle(color: AppColors.textSecondary, fontSize: 12)),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-            decoration: BoxDecoration(
-              color: AppColors.surfaceLight.withOpacity(0.5),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: AppColors.border.withOpacity(0.5)),
-            ),
-            child: Row(
-              children: [
-                const Icon(Icons.bolt_rounded, color: AppColors.gold, size: 18),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    backupStatus.isOnline
-                        ? 'Zero-touch continuous auto-sync is running. Every bill and client change saves automatically to Firestore.'
-                        : 'Currently offline. All changes are securely queued and will automatically sync when internet returns.',
-                    style: const TextStyle(color: AppColors.textMuted, fontSize: 11, height: 1.3),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: backupStatus.isSyncing ? null : () => _confirmRestore(context, ref),
-              icon: backupStatus.isSyncing
-                  ? const SizedBox(
-                      width: 14,
-                      height: 14,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.gold),
-                    )
-                  : const Icon(Icons.cloud_download_rounded, size: 16),
-              label: const Text('Restore Data from Cloud (New Device Migration)'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: AppColors.textSecondary,
-                side: const BorderSide(color: AppColors.border),
-                padding: const EdgeInsets.symmetric(vertical: 11),
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -834,10 +657,10 @@ class _SystemUpdatesSectionState extends ConsumerState<_SystemUpdatesSection> {
     return Column(
       children: [
         _SettingsTile(
-          icon: Icons.sync_rounded,
-          title: 'Firestore Remote Control',
+          icon: Icons.wifi_rounded,
+          title: 'Online Status',
           trailing: Text(
-            isOnline ? 'Live Sync Active' : 'Offline Mode',
+            isOnline ? 'Connected' : 'Offline',
             style: TextStyle(
               color: isOnline ? AppColors.success : AppColors.warning,
               fontSize: 12,

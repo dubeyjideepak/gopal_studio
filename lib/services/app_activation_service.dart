@@ -548,7 +548,7 @@ class AppActivationService {
         _keyDeactivationReason,
         (reason != null && reason.trim().isNotEmpty)
             ? reason.trim()
-            : 'Deactivated by administrator in Firebase Console.',
+            : 'Paused by administrator.',
       );
     } else {
       await prefs.remove(_keyDeactivationReason);
@@ -610,7 +610,7 @@ class AppActivationService {
       await prefs.setBool(_keyLocalIsActive, false);
       await prefs.setString(
         _keyDeactivationReason,
-        'Disconnected from server for $daysSinceConnection days (exceeded 15-day limit). Re-activation required from Firebase.',
+        'Offline for $daysSinceConnection days (exceeded 15-day limit). Connect to internet to reactivate.',
       );
     }
 
@@ -619,12 +619,12 @@ class AppActivationService {
 
     String? effectiveReason;
     if (!appIsActive) {
-      effectiveReason = appLockReason ??
-          'This application is currently disabled by the administrator in Firebase.';
+      effectiveReason =
+          appLockReason ?? 'This application is currently paused by support.';
     } else if (!effectivelyActive) {
       effectiveReason = clientLockReason ??
           prefs.getString(_keyDeactivationReason) ??
-          'Disconnected from server for $daysSinceConnection days (limit: 15 days). Connect to internet and activate via Firebase.';
+          'Offline for $daysSinceConnection days (limit: 15 days). Please connect to internet.';
     }
 
     return ActivationInfo(

@@ -36,7 +36,7 @@ class _AppActivationLockScreenState extends ConsumerState<AppActivationLockScree
             SnackBar(
               content: Text(
                 info.deactivationReason ??
-                    'App is still inactive in Firebase. Please request activation from admin.',
+                    'Account is still inactive. Please contact support to activate.',
               ),
               backgroundColor: AppColors.error,
             ),
@@ -60,10 +60,9 @@ class _AppActivationLockScreenState extends ConsumerState<AppActivationLockScree
   Future<void> _contactAdmin(String clientId, String platform) async {
     final message = Uri.encodeComponent(
       'Hello Admin, please activate StudioBill Pro.\n\n'
-      'App ID: studiobill_pro\n'
-      'Client ID: $clientId\n'
-      'Platform: ${platform.toUpperCase()}\n\n'
-      'Please toggle is_active = true in Firebase console.',
+      'Account Code: $clientId\n'
+      'Device: ${platform.toUpperCase()}\n\n'
+      'Please activate my account.',
     );
     final url = Uri.parse('https://wa.me/919935006921?text=$message');
     try {
@@ -385,7 +384,7 @@ class _AppActivationLockScreenState extends ConsumerState<AppActivationLockScree
                     child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black),
                   )
                 : const Icon(Icons.refresh_rounded),
-            label: Text(_isChecking ? 'Verifying with Firebase...' : 'Verify & Activate Now'),
+            label: Text(_isChecking ? 'Checking...' : 'Check Activation Now'),
             style: ElevatedButton.styleFrom(
               padding: const EdgeInsets.symmetric(vertical: 16),
             ),
@@ -411,7 +410,7 @@ class _AppActivationLockScreenState extends ConsumerState<AppActivationLockScree
         const SizedBox(height: 24),
 
         const Text(
-          'Note: App requires an active Firestore heartbeat at least once every 15 days to remain valid.',
+          'Note: Internet connection is required at least once every 15 days to keep your account active.',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: AppColors.textMuted,
